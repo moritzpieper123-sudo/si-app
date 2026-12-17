@@ -213,14 +213,20 @@ const IC = {
   nutrition: '<svg viewBox="0 0 24 24"><path d="M12 21c-4.5 0-7-3-7-7 0-4.5 4-9 7-11 3 2 7 6.5 7 11 0 4-2.5 7-7 7z"/></svg>',
   gear: '<svg viewBox="0 0 24 24" class="o"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg>',
 };
-const TABS = [['today', 'Home'], ['habits', 'Habits'], ['nutrition', 'Nutrition'], ['goals', 'Goals'], ['income', 'Income'], ['stats', 'Stats']];
+IC.body = '<svg viewBox="0 0 24 24" class="o"><path d="M6.5 8v8M17.5 8v8M3.5 10v4M20.5 14v-4M6.5 12h11"/></svg>';
+IC.growth = '<svg viewBox="0 0 24 24" class="o"><path d="M12 3l7 4v6c0 4-3 7-7 8-4-1-7-4-7-8V7z"/><path d="M12 8v8M8.5 12H15.5"/></svg>';
+IC.plan = IC.calendar; IC.me = IC.gear;
+const TABS = [['today', 'Today'], ['plan', 'Plan'], ['body', 'Body'], ['growth', 'Growth'], ['me', 'Me']];
+// old screen names still work: they open the right tab and section
+const ALIAS = { habits: ['plan', 'habits'], calendar: ['plan', 'cal'], nutrition: ['body', 'food'], gallery: ['body', 'plans'], goals: ['growth', 'goals'], income: ['growth', 'income'], stats: ['growth', 'stats'], more: ['me'] };
+const sub = { plan: 'cal', body: 'gym', growth: 'wheel' };
 function renderTabs() {
   $('#tabs').innerHTML = TABS.map(([id, label]) =>
-    `<button data-tab="${id}" aria-label="${label}" class="${tab === id ? 'on' : ''}">${IC[id]}</button>`).join('');
+    `<button data-tab="${id}" aria-label="${label}" class="${tab === id ? 'on' : ''}">${IC[id]}<span>${label}</span></button>`).join('');
 }
 let lastTab = null, lastPop = null;
 const prevAnim = {};
-function go(t) { tab = t; render(); window.scrollTo({ top: 0 }); }
+function go(t) { const a = ALIAS[t]; if (a) { tab = a[0]; if (a[1]) sub[a[0]] = a[1]; } else tab = t; render(); window.scrollTo({ top: 0 }); }
 // bars and rings are rebuilt on every render, so animate them from their previous value
 const prevCount = {};
 const cnt = (key, n, extra = '') => `<span data-count="${n}" data-ck="${key}" ${extra}>${extra.includes('loc') ? Number(n).toLocaleString('en-GB') : n}</span>`;
@@ -260,7 +266,7 @@ function render() {
   const v = $('#view');
   const enter = tab !== lastTab; lastTab = tab;
   try {
-    ({ today: viewToday, habits: viewHabits, nutrition: viewNutrition, goals: viewGoalsAll, stats: viewStatsAll, calendar: viewCalendar, income: viewIncome, more: viewMore, gallery: viewGallery })[tab](v);
+    ({ today: viewToday, plan: viewPlan, body: viewBody, growth: viewGrowth, me: viewMore })[tab](v);
   } catch (err) {
     v.innerHTML = `<h1>Something went wrong</h1><div class="glass card"><div class="meta">${esc(err.message)}</div><div class="actions"><button class="btn primary" data-act="export">Save backup</button><button class="btn" data-tab="today">Home</button></div></div>`;
   }
@@ -270,9 +276,6 @@ function render() {
     v.querySelectorAll('.tile,.goalcard,.card.flat').forEach((c, i) => c.style.setProperty('--j', Math.min(i, 8)));
   }
   const hs = $('.heatscroll'); if (hs) hs.scrollLeft = hs.scrollWidth;
-  v.insertAdjacentHTML('afterbegin', tab === 'more' || tab === 'gallery' || tab === 'nutrition'
-    ? `<button class="hbtn" data-tab="today" aria-label="Back"><svg viewBox="0 0 24 24" class="o"><path d="M15 5l-7 7 7 7"/></svg></button>`
-    : `<button class="hbtn" data-tab="more" aria-label="Settings">${IC.gear}</button>`);
   runAnims(enter); runCounts(enter);
   lastPop = null; lastDrop = false;
 }
@@ -395,31 +398,83 @@ function sickCard() {
     <div class="meta">${on ? 'Streaks are frozen. Get well soon.' : 'Freeze all streaks while you are ill'}</div></div>
     <button class="btn small ${on ? 'primary' : ''}" data-act="sick">${on ? 'Turn off' : 'Turn on'}</button></div>`;
 }
+/* ---------- shell helpers ---------- */
+const seg = (t, opts) => `<div class="seg subseg">${opts.map(([val, label]) => `<button type="button" class="${sub[t] === val ? 'on' : ''}" data-act="sub" data-t="${t}" data-v="${val}">${label}</button>`).join('')}</div>`;
+function embed(fn) {
+  const d = document.createElement('div'); fn(d);
+  d.querySelectorAll(':scope > h1, :scope > p.sub, .plansfold, .hbtn').forEach(e => e.remove());
+  return d.innerHTML;
+}
+const head = (label, title, extra = '') => `<div class="phead"><div><div class="mono">${label}</div><h1>${title}</h1></div>${extra}</div>`;
+const dayRing = (pct, key) => {
+  const r = 46, c = 2 * Math.PI * r;
+  return `<div class="dring"><svg viewBox="0 0 110 110"><circle cx="55" cy="55" r="${r}" class="rbg"/><circle cx="55" cy="55" r="${r}" class="rfg" data-key="${key}" data-prop="offset" data-to="${(c * (1 - pct / 100)).toFixed(1)}" style="stroke-dasharray:${c.toFixed(1)};stroke-dashoffset:${(c * (1 - pct / 100)).toFixed(1)}"/></svg><b>${cnt(key + 'n', pct)}<small>%</small></b></div>`;
+};
+
+/* ---------- life wheel (radar of the 6 rating areas) ---------- */
+let wheelRange = 7;
+const WGROUPS = ['Day', 'Physique', 'Money', 'Social', 'Knowledge', 'Looks'];
+const WNAME = { Day: 'Wellbeing', Physique: 'Physique', Money: 'Money', Social: 'Social', Knowledge: 'Knowledge', Looks: 'Looks' };
+const WCOL = Object.assign({}, CATCOL, { Day: '#f5d76e' });
+function wheelData() {
+  const t = today(), from = addDays(t, -(wheelRange - 1));
+  return WGROUPS.map(g => { const v = periodGroup(from, t, g); return { g, v: v === null ? null : Math.round(v) }; });
+}
+function wheelSvg(data, size = 300) {
+  const n = data.length, cx = size / 2, cy = size / 2, R = size * .33;
+  const pt = (i, k) => { const a = -Math.PI / 2 + i * 2 * Math.PI / n; return [cx + Math.cos(a) * R * k, cy + Math.sin(a) * R * k]; };
+  const ring = k => data.map((_, i) => pt(i, k).join(',')).join(' ');
+  const poly = data.map((d, i) => pt(i, (d.v || 0) / 100).join(',')).join(' ');
+  const axes = data.map((_, i) => `<line x1="${cx}" y1="${cy}" x2="${pt(i, 1)[0]}" y2="${pt(i, 1)[1]}" class="wax"/>`).join('');
+  const dots = data.map((d, i) => d.v === null ? '' : `<circle cx="${pt(i, d.v / 100)[0]}" cy="${pt(i, d.v / 100)[1]}" r="4.5" class="wdot"/>`).join('');
+  const labels = data.map((d, i) => { const [x, y] = pt(i, 1.27); const a = x < cx - 8 ? 'end' : x > cx + 8 ? 'start' : 'middle';
+    return `<text x="${x}" y="${y - 2}" text-anchor="${a}" class="wl">${WNAME[d.g].toUpperCase()}</text><text x="${x}" y="${y + 15}" text-anchor="${a}" class="wv">${d.v === null ? '–' : d.v}</text>`; }).join('');
+  return `<svg viewBox="-34 0 ${size + 68} ${size}" class="wheel">${[.25, .5, .75, 1].map(k => `<polygon points="${ring(k)}" class="wring"/>`).join('')}${axes}<polygon points="${poly}" class="warea"/>${dots}${labels}</svg>`;
+}
+function wheelCard(full) {
+  const data = wheelData(), have = data.filter(d => d.v !== null);
+  const avg = have.length ? Math.round(mean(have.map(d => d.v))) : null;
+  const low = have.length ? have.slice().sort((a, b) => a.v - b.v)[0] : null;
+  const ranges = [[1, 'Today'], [7, '7 days'], [30, '30 days']];
+  return `<div class="glass card wcard"><div class="clabel"><span class="mono">LIFE WHEEL</span><span class="mono dimm">${avg === null ? 'no data yet' : 'avg ' + avg}</span></div>
+    <div class="seg subseg slim">${ranges.map(([v, l]) => `<button type="button" class="${wheelRange === v ? 'on' : ''}" data-act="wrange" data-v="${v}">${l}</button>`).join('')}</div>
+    ${wheelSvg(data, full ? 320 : 280)}
+    ${have.length ? `<div class="meta wlow">Lowest right now: <b style="color:var(--text)">${WNAME[low.g]}</b>. Start there.</div>` : `<div class="meta wlow">Do the day reflection to fill the wheel.</div>`}
+    ${full ? `<div class="wbars">${data.map(d => `<div class="wb"><div class="wbt"><span>${WNAME[d.g]}</span><b>${d.v === null ? '–' : d.v}</b></div>${barHtml('wb:' + d.g + wheelRange, d.v || 0, '', '', WCOL[d.g])}</div>`).join('')}</div>` : `<button class="btn small" data-tab="growth" style="margin-top:12px">Open Growth</button>`}</div>`;
+}
+
+/* ---------- today ---------- */
 function viewToday(v) {
   const d = selDay, isToday = d === today();
   const due = S.habits.filter(h => habitDue(h, d));
   const st = dayStats(d), si = streakInfo();
   const w = S.water.log[d] || 0, wp = w / S.water.goal;
   const allDone = st.due > 0 && st.complete;
-  const greeting = new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening';
-  const cats = ['All', ...CATS];
-  const shown = due.filter(h => habitCat === 'All' || h.cat === habitCat);
+  const hr = new Date().getHours(), greeting = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
+  const pct = st.due ? Math.round(st.ratio * 100) : 0;
+  const dateTxt = parse(d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  const open = due.filter(h => !(isWeekly(h) ? weekDone(h, d) : isDone(h, d))).length;
   v.innerHTML = `
-    <h1>${isToday ? greeting : parse(d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
-    <p class="sub">${isToday ? parse(d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) + (allDone ? ' · <span style="color:var(--ok)">All done today ✓</span>' : '') : '<a data-act="gotoday" style="color:var(--accent)">Back to today</a>'}</p>
-    <div class="hero">
-      <div class="glass"><b>🔥 ${cnt('h-streak', si.cur)}</b><span>Day streak</span></div>
-      <div class="glass"><b>${cnt('h-done' + d, st.due ? Math.round(st.ratio * 100) : 0)}%</b><span>Done</span></div>
-      <div class="glass"><b>${cnt('h-best', si.best)}</b><span>Best streak</span></div>
+    ${head(isToday ? dateTxt.toUpperCase() : 'EDITING A PAST DAY', isToday ? greeting : dateTxt, isToday ? '' : '<button class="btn small" data-act="gotoday">Back to today</button>')}
+    <div class="glass card hero2">
+      ${dayRing(pct, 'ring' + d)}
+      <div class="hmid"><div class="mono">${allDone ? 'ALL DONE ✓' : st.due ? open + ' LEFT TODAY' : 'NOTHING DUE'}</div>
+        <div class="hstats"><div><b>${cnt('h-streak', si.cur)}</b><span>day streak</span></div><div><b>${cnt('h-best', si.best)}</b><span>best</span></div></div></div>
     </div>
     ${sickCard()}
-    <h2>Day reflection</h2>
-    <div class="glass card row"><div class="grow"><div class="name">${S.reflections[d] ? 'Day score ' + rOverall(S.reflections[d]) + '%' : 'Reflect on your day'}</div><div class="meta">${S.reflections[d] ? 'Tap Edit to change your answers' : '20 quick taps and sliders, no typing'}</div></div>
-      <button class="btn small primary" data-act="reflect">${S.reflections[d] ? 'Edit' : 'Start'}</button></div>
-    <h2>Go to</h2>
-    <div class="qgrid"><div class="glass qtile" data-tab="habits"><span class="qic">${IC.habits}</span><div class="name">Habits</div><div class="meta">Check off today</div></div><div class="glass qtile" data-tab="nutrition"><span class="qic">${IC.nutrition}</span><div class="name">Nutrition</div><div class="meta">Calories, protein, water</div></div><div class="glass qtile" data-tab="goals"><span class="qic">${IC.goals}</span><div class="name">Goals</div><div class="meta">Goals, income, subscriptions</div></div><div class="glass qtile" data-tab="stats"><span class="qic">${IC.stats}</span><div class="name">Stats</div><div class="meta">Calendar and progress</div></div><div class="glass qtile" data-tab="gallery"><span class="qic">${IC.today}</span><div class="name">Plans</div><div class="meta">Training and routines</div></div></div>
-    <h2>Heat map <span>${heatCat === 'All' ? 'all categories' : heatCat}</span></h2>${heatHtml()}
-    `;
+    <div class="grid2">
+      <div class="glass card tilecard"><div class="clabel"><span class="mono">WATER</span><span class="mono dimm">${Math.round(wp * 100)}%</span></div>
+        <div class="bigno">${cnt('wml' + d, w)}<small> / ${S.water.goal} ml</small></div>${barHtml('tw' + d, Math.min(100, Math.round(wp * 100)), '', 'margin:10px 0 12px')}
+        <div class="qadd">${S.water.quick.slice(0, 3).map(q => `<button data-act="water" data-ml="${q}">+${q}</button>`).join('')}<button data-act="water" data-ml="-1" aria-label="Undo">↺</button></div></div>
+      <div class="glass card tilecard" data-act="reflect"><div class="clabel"><span class="mono">CHECK-IN</span><span class="mono dimm">${S.reflections[d] ? 'done' : 'open'}</span></div>
+        <div class="bigno">${S.reflections[d] ? rOverall(S.reflections[d]) + '<small> / 100</small>' : '<small>20 taps</small>'}</div>
+        <div class="meta" style="margin:10px 0 12px">${S.reflections[d] ? 'Day score. Tap to edit.' : 'Mood, sleep, focus. No typing.'}</div>
+        <span class="btn small primary">${S.reflections[d] ? 'Edit' : 'Start'}</span></div>
+    </div>
+    <div class="sect"><span class="mono">HABITS</span><span class="mono dimm">${due.length - open}/${due.length} today</span></div>
+    ${due.length ? tiles(due.map(h => habitRow(h, d)).join('')) : '<div class="glass empty">No habits due today. Add some in Plan.</div>'}
+    <div class="sect"><span class="mono">LIFE WHEEL</span></div>
+    ${wheelCard(false)}`;
 }
 
 /* ---------- calendar ---------- */
@@ -764,17 +819,33 @@ function viewStats(v) {
 
 /* ---------- more / settings ---------- */
 const optSeg = (k, opts) => `<div class="seg">${opts.map(([val, label]) => `<button type="button" class="${String(S.settings[k]) === String(val) ? 'on' : ''}" data-act="setopt" data-k="${k}" data-v="${val}">${label}</button>`).join('')}</div>`;
+function viewPlan(v) {
+  const body = sub.plan === 'habits' ? embed(viewHabits) : embed(viewCalendar);
+  v.innerHTML = head('SCHEDULE', 'Plan', sub.plan === 'habits' ? '<button class="btn small primary" data-act="newhabit">+ Habit</button>' : '') +
+    seg('plan', [['cal', 'Calendar'], ['habits', 'Habits']]) + body;
+}
+function viewBody(v) {
+  const s = sub.body;
+  const body = s === 'food' ? embed(viewNutrition) : s === 'plans' ? embed(viewGallery) : liftsHtml();
+  v.innerHTML = head('TRAIN AND FUEL', 'Body') + seg('body', [['gym', 'Gym'], ['food', 'Food'], ['plans', 'Plans']]) + body;
+}
+function viewGrowth(v) {
+  const s = sub.growth;
+  let body;
+  if (s === 'goals') body = embed(viewGoals);
+  else if (s === 'income') body = embed(viewIncome);
+  else if (s === 'stats') body = embed(viewStats);
+  else body = wheelCard(true) + `<div class="sect"><span class="mono">HEAT MAP</span><span class="mono dimm">${heatCat === 'All' ? 'all areas' : heatCat}</span></div>${heatHtml()}`;
+  v.innerHTML = head('PROGRESS', 'Growth') + seg('growth', [['wheel', 'Wheel'], ['goals', 'Goals'], ['income', 'Income'], ['stats', 'Stats']]) + body;
+}
+
 function viewMore(v) {
   const archived = S.habits.filter(h => h.archived);
   const lastExp = S.settings.lastExport ? parse(S.settings.lastExport).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'never';
-  v.innerHTML = `<h1>Settings</h1><p class="sub">Make the app fit your routine.</p>
+  v.innerHTML = `${head('SETTINGS', 'Me')}
     <h2>Sick mode</h2>
     ${sickCard()}
     <p class="hint">While it is on, habit streaks, the day streak and your 30-day rates are frozen: sick days do not count and do not break anything. Turn it off when you are better.</p>
-    <h2>Nutrition</h2>
-    <div class="glass card flat row" data-tab="nutrition"><div class="grow"><div class="name">Calories and meals</div><div class="meta">Describe a meal, tap the details</div></div><span class="meta">›</span></div>
-    <h2>Gallery</h2>
-    <div class="glass card flat row" data-tab="gallery"><div class="grow"><div class="name">Plans and routines</div><div class="meta">Open your pictures</div></div><span class="meta">›</span></div>
     <h2>Hydration</h2>
     <div class="glass card"><label style="margin-top:0">Daily goal (ml)</label><input id="wgoal" type="number" inputmode="numeric" value="${S.water.goal}">
       <label>Quick-add amounts (ml, comma separated)</label><input id="wquick" value="${S.water.quick.join(', ')}">
@@ -796,7 +867,7 @@ function viewMore(v) {
       <div class="actions"><button class="btn primary" data-act="export">Export file</button><button class="btn" data-act="import">Import</button></div>
       <div class="actions"><button class="btn" data-act="copybackup">Copy as text</button><button class="btn" data-act="pastebackup">Paste text</button></div>
       <input id="importfile" type="file" accept="application/json,.json" style="display:none"></div>
-    <h2>About</h2><div class="glass card"><div class="meta">SI app, final version 3.1</div></div>
+    <h2>About</h2><div class="glass card"><div class="meta">SI app, version 4.0 (new design)</div></div>
     <h2>Danger zone</h2>
     <div class="glass card"><button class="btn danger" data-act="wipe">Delete all data</button></div>`;
 }
@@ -911,7 +982,7 @@ function liftsHtml() {
     cards.push(`<div class="glass card"><div class="row"><div class="grow"><div class="name">${esc(n)}</div><div class="meta">${esc(d.name)} · Best ${best} kg · ${pts.length} ${pts.length === 1 ? 'entry' : 'entries'}</div></div>
       <div style="text-align:right"><b style="font-size:22px">${last} kg</b><div class="meta" style="color:${diff > 0 ? 'var(--ok)' : 'var(--dim)'}">${pts.length > 1 ? (diff > 0 ? '+' : '') + diff + ' kg' : 'first entry'}</div></div></div>${liftChart(pts)}</div>`);
   }));
-  return cards.length ? cards.join('') : '<div class="glass empty">No weights yet. Open Habits, then Plans and routines, then the 3-day training plan, and type your kg next to an exercise.</div>';
+  return cards.length ? cards.join('') : '<div class="glass empty">No weights yet. Open the Plans section here, then the 3-day training plan, and type your kg next to an exercise.</div>';
 }
 function planBody(p) {
   if (p.id === 'plan') return p.days.map((d, i) => `<details class="fold daycard" ${i === 0 ? 'open' : ''}><summary>${esc(d.name)} · ${esc(d.focus)}</summary>
@@ -1221,6 +1292,8 @@ document.addEventListener('click', e => {
       $('.heatinfo').textContent = heatInfo; break;
     }
     case 'more': go('more'); break;
+    case 'sub': sub[el.dataset.t] = el.dataset.v; render(); break;
+    case 'wrange': wheelRange = +el.dataset.v; render(); break;
     case 'newsub': subSheet(); break;
     case 'editsub': subSheet(S.subs.find(x => x.id === id)); break;
     case 'savesub': {
