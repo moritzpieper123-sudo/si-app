@@ -784,3 +784,71 @@ html,body{background:#070605}
 .wglass{backdrop-filter:blur(6px)}
 html{background:#070605}
 body{background:transparent!important}
+
+/* ===== v4.4: iOS-style motion. Short, springy, never blocks a tap ===== */
+:root{--ios:cubic-bezier(.32,.72,0,1);--spring:cubic-bezier(.34,1.45,.64,1);--ease:cubic-bezier(.32,.72,0,1)}
+@supports (transition-timing-function:linear(0,1)){:root{--spring:linear(0,.22 6%,.64 14%,.97 24%,1.07 32%,1.06 40%,1.01 54%,.99 68%,1)}}
+/* more moving background */
+#bg .g1{animation:drift1 12s ease-in-out infinite alternate}
+#bg .g2{animation:drift2 15s ease-in-out infinite alternate}
+#bg .g3{animation:drift3 18s ease-in-out infinite alternate}
+#bg .g4{animation:drift2 21s ease-in-out infinite alternate-reverse}
+@keyframes drift1{to{transform:translate(34vw,24vw) scale(1.25)}}
+@keyframes drift2{to{transform:translate(-30vw,-22vw) scale(1.2)}}
+@keyframes drift3{from{transform:translate(-22vw,10vw) scale(.85)}to{transform:translate(24vw,-18vw) scale(1.3)}}
+/* screens: quick staggered rise, capped so nothing waits */
+@keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+main.enter>*,.enter>*{animation:rise .36s var(--ios) both;animation-delay:calc(var(--i,0)*26ms)}
+main.enter .tile,main.enter .goalcard,main.enter .card.flat,.enter .qtile,.enter details.fold{animation:rise .36s var(--ios) both;animation-delay:calc(70ms + var(--j,0)*30ms)}
+/* press feedback: dips on touch, springs back on release */
+:where(button,[data-act],[data-tab],.tile,.card.flat,.qtile,.checkin,.wbtn,.daypick button,.ex2){transition-property:transform,background,color,border-color,box-shadow,opacity;transition-duration:.5s,.25s,.25s,.25s,.25s,.25s;transition-timing-function:var(--spring),var(--ios),var(--ios),var(--ios),var(--ios),var(--ios);-webkit-tap-highlight-color:transparent}
+:where(button,[data-act],[data-tab],.tile,.card.flat,.qtile,.checkin,.wbtn,.daypick button):active{transform:scale(.955);transition-duration:.09s,.09s,.09s,.09s,.09s,.09s;transition-timing-function:ease-out}
+.tile:active,.card.flat:active,.checkin:active{transform:scale(.975)}
+#tabs button:active{transform:scale(.88)}
+.btn:active,.sq:active,.chipbtn:active{transform:scale(.93)}
+/* bottom bar: one highlight that glides between tabs */
+#tabs{position:fixed}
+#tabs::before{content:"";position:absolute;left:7px;top:7px;bottom:7px;width:calc((100% - 14px) / 5);border-radius:99px;background:linear-gradient(180deg,#fff,#cfcfd6);box-shadow:inset 0 1px 0 #fff,0 4px 20px var(--glow);transform:translateX(calc(var(--i,0) * 100%));transition:transform .55s var(--spring),opacity .25s;pointer-events:none}
+#tabs.none::before{opacity:0}
+#tabs button{position:relative;z-index:1}
+#tabs button.on{background:none!important;box-shadow:none!important;color:#0b0b0c!important}
+#tabs button svg{transition:transform .5s var(--spring)}
+#tabs button.on svg{transform:scale(1.12)}
+/* segmented control with a gliding pill */
+.subseg{position:relative}
+.subseg .spill{position:absolute;top:4px;bottom:4px;border-radius:99px;background:linear-gradient(180deg,#fff,#cfcfd6);box-shadow:inset 0 1px 0 #fff,0 5px 18px var(--glow);pointer-events:none}
+.subseg button{position:relative;z-index:1}
+.subseg button.on{background:none!important;box-shadow:none!important;color:#0b0b0c!important}
+.subseg button{transition:color .25s}
+/* sheets: slide up like iOS, fade out, content swaps without sliding again */
+#modal-root .scrim{animation:fade .26s var(--ios) both;transition:opacity .22s var(--ios),background .2s}
+.sheet{animation:sheetup .5s var(--ios) both;will-change:transform}
+@keyframes sheetup{from{transform:translateY(100%)}to{transform:none}}
+.scrim.out{opacity:0;pointer-events:none}
+.scrim.out .sheet{animation:sheetdown .24s cubic-bezier(.4,0,1,1) both}
+@keyframes sheetdown{to{transform:translateY(100%)}}
+.sheet.swap{animation:none}
+.sheet.swap>*:not(.grab){animation:fade .2s var(--ios) both}
+.grab{width:38px;height:5px;border-radius:3px;background:rgba(255,255,255,.28);margin:-8px auto 14px}
+/* toast drops in with a spring and leaves quickly */
+.toast{animation:toastin 2.3s linear forwards}
+@keyframes toastin{0%{opacity:0;transform:translate(-50%,-26px) scale(.92)}9%{opacity:1;transform:translate(-50%,2px) scale(1.02)}14%{transform:translate(-50%,0) scale(1)}86%{opacity:1;transform:translate(-50%,0) scale(1)}100%{opacity:0;transform:translate(-50%,-14px) scale(.96)}}
+/* things that fill, rise and switch */
+.bar>i{transition:width .6s var(--ios)}.colbar i{transition:height .6s var(--ios)}
+.gring-fg,.dring .rfg{transition:stroke-dashoffset .8s var(--ios)}
+.warea{animation:wgrow .6s var(--ios) both}
+@keyframes wgrow{from{opacity:0;transform:scale(.5)}to{opacity:1;transform:none}}
+.draw{animation:draw .9s var(--ios) forwards}
+.tog{transition:background .3s var(--ios)}.tog::after{transition:transform .5s var(--spring)}
+.pips button{transition:background .2s,transform .4s var(--spring),box-shadow .3s}
+.pips button:active{transform:scale(.8)}
+.tile.pop,.tile.pop .tcheck{animation:pop .45s var(--spring)}
+@keyframes pop{0%{transform:scale(.94)}100%{transform:scale(1)}}
+.stick.on,.check.on,.tcheck.on{animation:tickpop .45s var(--spring)}
+@keyframes tickpop{from{transform:scale(.7)}to{transform:scale(1)}}
+.drops i.on{animation:tickpop .45s var(--spring)}
+.daypick button,.chiprow button,.cats button,.seg button{transition:transform .5s var(--spring),background .25s var(--ios),color .25s}
+.daypick button.on,.chiprow button.on{animation:tickpop .4s var(--spring)}
+details.fold>summary::after{transition:transform .4s var(--spring)}details.fold[open]>summary::after{transform:rotate(45deg)}
+.daynav button:active,.gearbtn:active{transform:scale(.88)}
+@media (prefers-reduced-motion:reduce){#bg i,.sheet,.toast{animation:none!important}#tabs::before,.subseg .spill{transition:none!important}}
