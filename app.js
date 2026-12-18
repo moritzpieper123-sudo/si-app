@@ -1190,16 +1190,21 @@ function waterCard(d, compact) {
 }
 function hydrationHtml(d) { return waterCard(d); }
 
+function schedText(h) {
+  if (isWeekly(h)) return h.type === 'bool' ? `${h.target}× per week` : `${h.target} ${h.unit} per week`;
+  return !h.days ? 'Every day' : h.days.slice().sort().map(i => DOW_NAMES[i]).join(', ');
+}
 function viewHabits(v) {
-  const d = selDay, due = S.habits.filter(h => habitDue(h, d));
+  const d = selDay, active = S.habits.filter(h => !h.archived);
+  const due = active.filter(h => habitDue(h, d)), other = active.filter(h => !habitDue(h, d));
   const cats = ['All', ...CATS];
   const shown = due.filter(h => habitCat === 'All' || h.cat === habitCat);
-  // grouped by category, so the list is easier to scan
+  const otherShown = other.filter(h => habitCat === 'All' || h.cat === habitCat);
   const groups = habitCat === 'All' ? CATS.map(c => [c, shown.filter(h => h.cat === c)]).filter(g => g[1].length) : [[habitCat, shown]];
-  v.innerHTML = `<h1>Habits</h1><p class="sub">Check off today's habits.</p>
-    ${foldCats('Category: ' + habitCat, cats.map(c => `<button class="${habitCat === c ? 'on' : ''}" data-act="hcat" data-c="${c}">${c}</button>`).join(''))}
-    ${shown.length ? groups.map(([c, list]) => `<div class="hgroup"><div class="hghead"><b class="dot" style="background:${CATCOL[c]}"></b>${c}<span>${list.length}</span></div>${tiles(list.map(h => habitRow(h, d)).join(''))}</div>`).join('') : `<div class="glass empty">${S.habits.length ? 'Nothing due here today.' : 'No habits yet. Tap + New habit to create your first one.'}</div>`}
-`;
+  v.innerHTML = `<div class="chiprow">${cats.map(c => `<button class="${habitCat === c ? 'on' : ''}" data-act="hcat" data-c="${c}">${c === 'All' ? c : `<b class="dot" style="background:${CATCOL[c]}"></b>${c}`}</button>`).join('')}</div>
+    ${shown.length ? groups.map(([c, list]) => `<div class="hgroup"><div class="hghead"><b class="dot" style="background:${CATCOL[c]}"></b>${c}<span>${list.length}</span></div>${tiles(list.map(h => habitRow(h, d)).join(''))}</div>`).join('') : `<div class="glass card emptyviz"><span class="eic">${IC.habits}</span><div class="cititle">${S.habits.length ? 'Nothing due today' : 'No habits yet'}</div><div class="meta">${S.habits.length ? 'Your other habits are listed below.' : 'Tap + Habit to create your first one.'}</div></div>`}
+    ${otherShown.length ? `<div class="sect"><span class="mono">NOT DUE TODAY</span><span class="mono dimm">TAP TO EDIT</span></div>
+      <div class="glass card sgroup">${otherShown.map(h => `<div class="srow" data-act="detail" data-id="${h.id}"><span class="sic" style="color:${CATCOL[h.cat]}">${CATICON[h.cat] || ''}</span><div class="grow"><div class="name">${esc(h.name)}</div><div class="meta">${schedText(h)} · ${h.cat}</div></div><span class="chev">›</span></div>`).join('')}</div>` : ''}`;
 }
 
 // Stats page now holds the calendar, the year heat map and the stats

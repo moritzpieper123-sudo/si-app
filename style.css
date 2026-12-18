@@ -852,3 +852,7 @@ main.enter .tile,main.enter .goalcard,main.enter .card.flat,.enter .qtile,.enter
 details.fold>summary::after{transition:transform .4s var(--spring)}details.fold[open]>summary::after{transform:rotate(45deg)}
 .daynav button:active,.gearbtn:active{transform:scale(.88)}
 @media (prefers-reduced-motion:reduce){#bg i,.sheet,.toast{animation:none!important}#tabs::before,.subseg .spill{transition:none!important}}
+
+/* v4.5: tab bar cells equal width so the highlight sits exactly behind the icon */
+#tabs button,#tabs button.on{flex:1 1 0!important;min-width:0;padding:0!important}
+.sic svg{width:20px;height:20px}
