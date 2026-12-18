@@ -52,7 +52,8 @@ const defaults = () => ({
   settings: { pin: null, dayStart: 0, sound: true, haptics: true, lockAfter: 30, lastExport: null },
   income: { goal: 1000, sources: [] },
   subs: [],
-  nutrition: { goal: { kcal: 3250, protein: 145 }, logs: {} },
+  nutrition: { goal: { kcal: 3250, protein: 145 }, logs: {}, supps: [], supplog: {} },
+  wheel: { vals: { Day: 5, Physique: 5, Money: 5, Social: 5, Knowledge: 5, Looks: 5 }, log: [], snaps: [] },
   lifts: {}, // gym weights: { 'dayIndex:exercise name': { 'YYYY-MM-DD': kg } }
 });
 let S = load();
@@ -215,6 +216,10 @@ const IC = {
 };
 IC.body = '<svg viewBox="0 0 24 24" class="o"><path d="M6.5 8v8M17.5 8v8M3.5 10v4M20.5 14v-4M6.5 12h11"/></svg>';
 IC.growth = '<svg viewBox="0 0 24 24" class="o"><path d="M12 3l7 4v6c0 4-3 7-7 8-4-1-7-4-7-8V7z"/><path d="M12 8v8M8.5 12H15.5"/></svg>';
+IC.well = '<svg viewBox="0 0 24 24" class="o"><path d="M12 20.5S3.5 15.2 3.5 9.1A4.6 4.6 0 0 1 12 6.6a4.6 4.6 0 0 1 8.5 2.5c0 6.1-8.5 11.4-8.5 11.4z"/></svg>';
+IC.flame = '<svg viewBox="0 0 24 24" class="o"><path d="M12 3c1 3.5 5.5 5.5 5.5 10.5a5.5 5.5 0 0 1-11 0c0-2 1-3.4 2-4.5.3 1.6 1 2.4 1.8 2.8C10 8.7 10.5 5.7 12 3z"/></svg>';
+IC.plus = '<svg viewBox="0 0 24 24" class="o"><path d="M12 5v14M5 12h14"/></svg>';
+IC.tick = '<svg viewBox="0 0 24 24" class="o"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 IC.plan = IC.calendar; IC.me = IC.gear;
 IC.glass = '<svg viewBox="0 0 24 24" class="o"><path d="M6.5 3h11l-1.4 17a1.5 1.5 0 0 1-1.5 1.4H9.4A1.5 1.5 0 0 1 7.9 20z"/><path d="M7.2 10h9.6"/></svg>';
 IC.flask = '<svg viewBox="0 0 24 24" class="o"><path d="M9.5 2.5h5M10 2.5v4L6 11.5V20a1.8 1.8 0 0 0 1.8 1.8h8.4A1.8 1.8 0 0 0 18 20v-8.5l-4-5v-4"/><path d="M6 14h12"/></svg>';
@@ -227,10 +232,11 @@ IC.drop = '<svg viewBox="0 0 24 24" class="o"><path d="M12 3c3.5 4.2 6 7.3 6 10.
 IC.lock = '<svg viewBox="0 0 24 24" class="o"><rect x="5" y="11" width="14" height="10" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 IC.save = '<svg viewBox="0 0 24 24" class="o"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>';
 IC.sun = '<svg viewBox="0 0 24 24" class="o"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg>';
-const TABS = [['today', 'Today'], ['plan', 'Plan'], ['body', 'Body'], ['growth', 'Growth']];
+const TABS = [['today', 'Today'], ['plan', 'Plan'], ['well', 'Wellbeing'], ['body', 'Body'], ['growth', 'Growth']];
 // old screen names still work: they open the right tab and section
-const ALIAS = { habits: ['plan', 'habits'], calendar: ['plan', 'cal'], nutrition: ['body', 'food'], gallery: ['body', 'plans'], goals: ['growth', 'goals'], income: ['growth', 'income'], stats: ['growth', 'stats'], more: ['me'] };
+const ALIAS = { habits: ['plan', 'habits'], calendar: ['plan', 'cal'], nutrition: ['body', 'food'], gallery: ['body', 'gym'], goals: ['growth', 'goals'], income: ['growth', 'income'], stats: ['growth', 'stats'], more: ['me'] };
 const sub = { plan: 'cal', body: 'gym', growth: 'wheel' };
+let gymDay = 0, wbDay = null;
 function renderTabs() {
   $('#tabs').innerHTML = TABS.map(([id, label]) =>
     `<button data-tab="${id}" aria-label="${label}" class="${tab === id ? 'on' : ''}">${IC[id]}</button>`).join('');
@@ -277,7 +283,7 @@ function render() {
   const v = $('#view');
   const enter = tab !== lastTab; lastTab = tab;
   try {
-    ({ today: viewToday, plan: viewPlan, body: viewBody, growth: viewGrowth, me: viewMore })[tab](v);
+    ({ today: viewToday, plan: viewPlan, well: viewWell, body: viewBody, growth: viewGrowth, me: viewMore })[tab](v);
   } catch (err) {
     v.innerHTML = `<h1>Something went wrong</h1><div class="glass card"><div class="meta">${esc(err.message)}</div><div class="actions"><button class="btn primary" data-act="export">Save backup</button><button class="btn" data-tab="today">Home</button></div></div>`;
   }
@@ -422,45 +428,55 @@ const dayRing = (pct, key) => {
   return `<div class="dring"><svg viewBox="0 0 110 110"><circle cx="55" cy="55" r="${r}" class="rbg"/><circle cx="55" cy="55" r="${r}" class="rfg" data-key="${key}" data-prop="offset" data-to="${(c * (1 - pct / 100)).toFixed(1)}" style="stroke-dasharray:${c.toFixed(1)};stroke-dashoffset:${(c * (1 - pct / 100)).toFixed(1)}"/></svg><b>${cnt(key + 'n', pct)}<small>%</small></b></div>`;
 };
 
-/* ---------- life wheel (radar of the 6 rating areas) ---------- */
-let wheelRange = 7;
+/* ---------- life wheel (your own 1 to 10 ratings per area) ---------- */
 const WGROUPS = ['Day', 'Physique', 'Money', 'Social', 'Knowledge', 'Looks'];
 const WNAME = { Day: 'Wellbeing', Physique: 'Physique', Money: 'Money', Social: 'Social', Knowledge: 'Knowledge', Looks: 'Looks' };
 const WCOL = Object.assign({}, CATCOL, { Day: '#d6d6db' });
-function wheelData() {
-  const t = today(), from = addDays(t, -(wheelRange - 1));
-  return WGROUPS.map(g => { const v = periodGroup(from, t, g); return { g, v: v === null ? null : Math.round(v) }; });
+const wval = g => (S.wheel.vals[g] == null ? 5 : S.wheel.vals[g]);
+function wheelData() { return WGROUPS.map(g => ({ g, v: wval(g) })); }
+function setWheel(g, v) {
+  const from = wval(g); if (from === v) return;
+  S.wheel.vals[g] = v; const t = today();
+  S.wheel.log.push({ d: t, g, from, to: v, at: Date.now() });
+  if (S.wheel.log.length > 300) S.wheel.log.shift();
+  S.wheel.snaps = S.wheel.snaps.filter(x => x.d !== t); S.wheel.snaps.push({ d: t, v: Object.assign({}, S.wheel.vals) });
+  buzz(6); tone(520 + v * 40, .06); save(); render();
 }
 function wheelSvg(data, size = 300) {
   const n = data.length, cx = size / 2, cy = size / 2, R = size * .33;
   const pt = (i, k) => { const a = -Math.PI / 2 + i * 2 * Math.PI / n; return [cx + Math.cos(a) * R * k, cy + Math.sin(a) * R * k]; };
   const ring = k => data.map((_, i) => pt(i, k).join(',')).join(' ');
-  const poly = data.map((d, i) => pt(i, (d.v || 0) / 100).join(',')).join(' ');
+  const poly = data.map((d, i) => pt(i, d.v / 10).join(',')).join(' ');
   const axes = data.map((_, i) => `<line x1="${cx}" y1="${cy}" x2="${pt(i, 1)[0]}" y2="${pt(i, 1)[1]}" class="wax"/>`).join('');
-  const dots = data.map((d, i) => d.v === null ? '' : `<circle cx="${pt(i, d.v / 100)[0]}" cy="${pt(i, d.v / 100)[1]}" r="4.5" class="wdot"/>`).join('');
+  const dots = data.map((d, i) => `<circle cx="${pt(i, d.v / 10)[0]}" cy="${pt(i, d.v / 10)[1]}" r="4.5" class="wdot"/>`).join('');
   const labels = data.map((d, i) => { const [x, y] = pt(i, 1.36); const a = x < cx - 8 ? 'end' : x > cx + 8 ? 'start' : 'middle';
-    return `<text x="${x}" y="${y - 2}" text-anchor="${a}" class="wl">${WNAME[d.g].toUpperCase()}</text><text x="${x}" y="${y + 15}" text-anchor="${a}" class="wv">${d.v === null ? '–' : d.v}</text>`; }).join('');
+    return `<text x="${x}" y="${y - 2}" text-anchor="${a}" class="wl">${WNAME[d.g].toUpperCase()}</text><text x="${x}" y="${y + 17}" text-anchor="${a}" class="wv">${d.v}</text>`; }).join('');
   return `<svg viewBox="-34 -16 ${size + 68} ${size + 32}" class="wheel">${[.25, .5, .75, 1].map(k => `<polygon points="${ring(k)}" class="wring"/>`).join('')}${axes}<polygon points="${poly}" class="warea"/>${dots}${labels}</svg>`;
 }
 function wheelCard(full) {
-  const data = wheelData(), have = data.filter(d => d.v !== null);
-  const avg = have.length ? Math.round(mean(have.map(d => d.v))) : null;
-  const low = have.length ? have.slice().sort((a, b) => a.v - b.v)[0] : null;
-  const ranges = [[1, 'Today'], [7, '7 days'], [30, '30 days']];
-  return `<div class="glass card wcard"><div class="clabel"><span class="mono">LIFE WHEEL</span><span class="mono dimm">${avg === null ? 'no data yet' : 'avg ' + avg}</span></div>
-    <div class="seg subseg slim">${ranges.map(([v, l]) => `<button type="button" class="${wheelRange === v ? 'on' : ''}" data-act="wrange" data-v="${v}">${l}</button>`).join('')}</div>
+  const data = wheelData();
+  const avg = (mean(data.map(d => d.v))).toFixed(1);
+  const low = data.slice().sort((a, b) => a.v - b.v)[0];
+  const log = S.wheel.log.slice().reverse().slice(0, 12);
+  const avgs = S.wheel.snaps.map(x => mean(WGROUPS.map(g => x.v[g] == null ? 5 : x.v[g])) * 10);
+  return `<div class="glass card wcard"><div class="clabel"><span class="mono">LIFE WHEEL</span><span class="mono dimm">NOW · AVG ${avg}</span></div>
     ${wheelSvg(data, full ? 320 : 280)}
-    ${have.length ? `<div class="meta wlow">Lowest right now: <b style="color:var(--text)">${WNAME[low.g]}</b>. Start there.</div>` : `<div class="meta wlow">Do the day reflection to fill the wheel.</div>`}
-    ${full ? `<div class="wbars">${data.map(d => `<div class="wb"><div class="wbt"><span>${WNAME[d.g]}</span><b>${d.v === null ? '–' : d.v}</b></div>${barHtml('wb:' + d.g + wheelRange, d.v || 0, '', '', WCOL[d.g])}</div>`).join('')}</div>` : `<button class="btn small" data-tab="growth" style="margin-top:12px">Open Growth</button>`}</div>`;
+    <div class="meta wlow">Lowest right now: <b style="color:var(--text)">${WNAME[low.g]}</b> (${low.v}/10)</div>
+    ${full ? '' : `<button class="btn small" data-tab="growth" style="margin-top:12px">Rate your areas</button>`}</div>
+    ${full ? `<div class="sect"><span class="mono">RATE YOUR AREAS</span><span class="mono dimm">TAP 1 TO 10</span></div>
+    <div class="glass card sgroup">${data.map(d => `<div class="rate"><div class="rtop"><b class="dot" style="background:${WCOL[d.g]}"></b><span>${WNAME[d.g]}</span><em>${d.v}<small>/10</small></em></div>
+      <div class="pips" style="--c:${WCOL[d.g]}">${Array.from({ length: 10 }, (_, k) => `<button class="${k < d.v ? 'on' : ''}" data-act="wpip" data-g="${d.g}" data-v="${k + 1}" aria-label="${WNAME[d.g]} ${k + 1}"></button>`).join('')}</div></div>`).join('')}</div>
+    <div class="sect"><span class="mono">CHANGE LOG</span><span class="mono dimm">${S.wheel.log.length} CHANGES</span></div>
+    ${avgs.length >= 2 ? `<div class="glass card"><div class="meta" style="margin-bottom:6px">Average rating over time</div>${spark(avgs)}</div>` : ''}
+    <div class="glass card sgroup">${log.length ? log.map(l => `<div class="logrow"><b class="dot" style="background:${WCOL[l.g]}"></b><span class="grow">${WNAME[l.g]}</span><span class="chg ${l.to > l.from ? 'up' : 'down'}">${l.from} → ${l.to}</span><span class="meta">${parse(l.d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span></div>`).join('') : '<div class="meta" style="padding:14px 0">No changes yet. Tap the bars above to rate an area. Every change is saved here.</div>'}</div>` : ''}`;
 }
 
+/* ---------- today ---------- */
 /* ---------- today ---------- */
 function viewToday(v) {
   const d = selDay, isToday = d === today();
   const due = S.habits.filter(h => habitDue(h, d));
   const st = dayStats(d), si = streakInfo();
-  const w = S.water.log[d] || 0, wp = w / S.water.goal;
-  const allDone = st.due > 0 && st.complete;
   const hr = new Date().getHours(), greeting = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
   const pct = st.due ? Math.round(st.ratio * 100) : 0;
   const dateTxt = parse(d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -468,17 +484,16 @@ function viewToday(v) {
   v.innerHTML = `
     ${head(isToday ? dateTxt.toUpperCase() : 'EDITING A PAST DAY', isToday ? greeting : dateTxt, `${isToday ? '' : '<button class="btn small" data-act="gotoday">Today</button>'}<button class="gearbtn" data-tab="me" aria-label="Settings">${IC.gear}</button>`)}
     ${sickNow() ? `<button class="sickpill" data-tab="me">${IC.moon}<span>Sick mode is on. Streaks are frozen.</span></button>` : ''}
-    <div class="glass card hero2">
+    <div class="glass card hero3">
       ${dayRing(pct, 'ring' + d)}
-      <div class="hmid"><div class="mono">${allDone ? 'ALL DONE ✓' : st.due ? open + ' LEFT TODAY' : 'NOTHING DUE'}</div>
-        <div class="hstats"><div><b>${cnt('h-streak', si.cur)}</b><span>day streak</span></div><div><b>${cnt('h-best', si.best)}</b><span>best</span></div></div></div>
+      <div class="streakbox"><span class="flame">${IC.flame}</span><b>${cnt('h-streak', si.cur)}</b><span>day streak</span></div>
     </div>
     ${waterCard(d)}
+    <div class="sect"><span class="mono">HABITS</span><span class="mono dimm">${due.length - open}/${due.length} DONE</span></div>
+    ${due.length ? tiles(due.map(h => habitRow(h, d)).join('')) : '<div class="glass card emptyviz"><span class="eic">' + IC.habits + '</span><div class="cititle">No habits today</div><div class="meta">Add habits in Plan.</div></div>'}
     <button class="glass card checkin" data-act="reflect"><div class="ciring">${S.reflections[d] ? `<b>${rOverall(S.reflections[d])}</b>` : IC.sun}</div>
       <div class="grow"><div class="mono">DAILY CHECK-IN</div><div class="cititle">${S.reflections[d] ? 'Day score ' + rOverall(S.reflections[d]) : 'How was your day?'}</div><div class="meta">${S.reflections[d] ? 'Tap to edit your answers' : '20 quick taps, no typing'}</div></div>
       <span class="chev">›</span></button>
-    <div class="sect"><span class="mono">HABITS</span><span class="mono dimm">${due.length - open}/${due.length} today</span></div>
-    ${due.length ? tiles(due.map(h => habitRow(h, d)).join('')) : '<div class="glass empty">No habits due today. Add some in Plan.</div>'}
     <div class="sect"><span class="mono">LIFE WHEEL</span></div>
     ${wheelCard(false)}`;
 }
@@ -521,31 +536,34 @@ function goalRing(pct, col) {
 }
 function goalPct(g) { return g.done ? 1 : g.mode === 'num' ? Math.min(1, g.progress / g.target) : Math.min(1, (g.progress || 0) / 100); }
 function viewGoals(v) {
-  const cats = ['All', ...CATS];
-  const list = S.goals.filter(g => goalCat === 'All' || g.cat === goalCat)
-    .sort((a, b) => (a.done - b.done) || (a.deadline || '9').localeCompare(b.deadline || '9'));
-  v.innerHTML = `<h1>Goals</h1><p class="sub">Bigger targets with a deadline.</p>
-    ${foldCats('Category: ' + goalCat, cats.map(c => `<button class="${goalCat === c ? 'on' : ''}" data-act="gcat" data-c="${c}">${c}</button>`).join(''))}
-    ${list.length ? list.map(g => {
-      const left = g.deadline ? Math.ceil((parse(g.deadline) - parse(today())) / 864e5) : null;
-      const pct = Math.round(goalPct(g) * 100);
-      let status = 'On track', sc = 'var(--ok)';
-      if (g.done) status = 'Done';
-      else if (left !== null && left < 0) { status = 'Overdue'; sc = '#ff8a8a'; }
-      else if (left !== null && g.created) {
-        const total = Math.max(1, (parse(g.deadline) - parse(g.created)) / 864e5), elapsed = total - left;
-        if (pct / 100 < (elapsed / total) * .8 && elapsed / total > .15) { status = 'Behind'; sc = 'var(--accent)'; }
-      }
-      const col = CATCOL[g.cat] || 'var(--accent)';
-      return `<div class="goalcard g2" style="--c:${col}">
-        <div class="g2top"><div class="g2ring">${goalRing(pct, col)}<b>${cnt('g' + g.id, pct)}%</b></div>
-          <div class="grow" data-act="editgoal" data-id="${g.id}"><div class="gtitle">${esc(g.title)}</div>
-            <div class="meta">${g.cat}${g.mode === 'num' ? ` · ${g.progress}/${g.target} ${esc(g.unit || '')}` : ''}</div>
-            <div class="g2status" style="color:${sc}">${status}${left === null ? '' : ' · ' + (left < 0 ? -left + ' days over' : left + ' days left')}</div></div></div>
-        ${g.desc ? `<div class="gdesc">${esc(g.desc)}</div>` : ''}
-        <div class="g2btns">${g.done ? '' : g.mode === 'num' ? `<button class="sq" data-act="gdec" data-id="${g.id}">−</button><button class="sq on" data-act="ginc" data-id="${g.id}">+</button>` : `<button class="sq" data-act="gpdec" data-id="${g.id}">−10%</button><button class="sq on" data-act="gpinc" data-id="${g.id}">+10%</button><button class="sq on gcheck" data-act="gdone" data-id="${g.id}">✓ Done</button>`}</div></div>`;
-    }).join('') : '<div class="empty">No goals here yet. Tap + to add one.</div>'}
-    <div class="actions"><button class="btn primary" data-act="newgoal">+ New goal</button></div>`;
+  const cats = ['All', ...CATS.filter(c => c !== 'Routines' && c !== 'General')];
+  const all = S.goals, active = all.filter(g => !g.done), doneN = all.length - active.length;
+  const avg = active.length ? Math.round(mean(active.map(g => goalPct(g) * 100))) : (all.length ? 100 : 0);
+  const list = all.filter(g => goalCat === 'All' || g.cat === goalCat).sort((a, b) => (a.done - b.done) || (a.deadline || '9').localeCompare(b.deadline || '9'));
+  const card = g => {
+    const left = g.deadline ? Math.ceil((parse(g.deadline) - parse(today())) / 864e5) : null;
+    const pct = Math.round(goalPct(g) * 100);
+    let status = 'On track', sc = 'ok';
+    if (g.done) { status = 'Done'; sc = 'ok'; }
+    else if (left !== null && left < 0) { status = 'Overdue'; sc = 'bad'; }
+    else if (left !== null && g.created) {
+      const total = Math.max(1, (parse(g.deadline) - parse(g.created)) / 864e5), elapsed = total - left;
+      if (pct / 100 < (elapsed / total) * .8 && elapsed / total > .15) { status = 'Behind'; sc = 'warn'; }
+    }
+    const col = CATCOL[g.cat] || 'var(--accent)';
+    const dl = left === null ? '' : left < 0 ? -left + ' days over' : left === 0 ? 'Due today' : left + ' days left';
+    return `<div class="glass card goalc ${g.done ? 'isdone' : ''}" style="--c:${col}">
+      <div class="g2top"><div class="g2ring">${goalRing(pct, col)}<b>${cnt('g' + g.id, pct)}%</b></div>
+        <div class="grow" data-act="editgoal" data-id="${g.id}"><div class="gtitle">${esc(g.title)}</div>
+          <div class="gmeta"><span class="gchip" style="--c:${col}">${g.cat}</span><span class="gstat ${sc}">${status}</span>${dl ? `<span class="meta">${dl}</span>` : ''}</div>
+          ${g.mode === 'num' ? `<div class="meta" style="margin-top:4px">${g.progress} / ${g.target} ${esc(g.unit || '')}</div>` : ''}</div></div>
+      ${g.done ? '' : `<div class="g2btns">${g.mode === 'num' ? `<button class="sq" data-act="gdec" data-id="${g.id}">−</button><button class="sq on" data-act="ginc" data-id="${g.id}">+</button>` : `<button class="sq" data-act="gpdec" data-id="${g.id}">−10%</button><button class="sq on" data-act="gpinc" data-id="${g.id}">+10%</button><button class="sq on gcheck" data-act="gdone" data-id="${g.id}">${IC.tick} Done</button>`}</div>`}</div>`;
+  };
+  v.innerHTML = `<div class="glass card hero3"><div class="dring"><svg viewBox="0 0 110 110"><circle cx="55" cy="55" r="46" class="rbg"/><circle cx="55" cy="55" r="46" class="rfg" style="stroke-dasharray:289;stroke-dashoffset:${(289 * (1 - avg / 100)).toFixed(1)}"/></svg><b>${avg}<small>%</small></b></div>
+      <div class="gsum"><div><b>${active.length}</b><span>active</span></div><div><b>${doneN}</b><span>done</span></div></div></div>
+    <div class="chiprow">${cats.map(c => `<button class="${goalCat === c ? 'on' : ''}" data-act="gcat" data-c="${c}">${c === 'All' ? c : `<b class="dot" style="background:${CATCOL[c]}"></b>${c}`}</button>`).join('')}</div>
+    ${list.length ? list.map(card).join('') : `<div class="glass card emptyviz"><span class="eic">${IC.goals}</span><div class="cititle">No goals here yet</div><div class="meta">Set a target with a deadline and track it.</div></div>`}
+    <button class="btn primary wide" data-act="newgoal">${IC.plus} New goal</button>`;
 }
 
 
@@ -587,24 +605,25 @@ function viewIncome(v) {
   const months = Array.from({ length: 12 }, (_, i) => new Date(now.getFullYear(), now.getMonth() - 11 + i, 1));
   const vals = months.map(m => incomeTotal(mkey(m)));
   const cur = vals[11], prev = vals[10], goal = S.income.goal;
-  const pct = goal ? Math.round(cur / goal * 100) : 0;
+  const pct = goal ? Math.min(100, Math.round(cur / goal * 100)) : 0;
   const diff = prev ? Math.round((cur - prev) / prev * 100) : null;
-  const total12 = vals.reduce((a, b) => a + b, 0);
-  const mk = mkey(now);
-  v.innerHTML = `<h1>Income</h1><p class="sub">Your monthly income sources.</p>
-    <div class="metric"><div class="mhead"><em>Income</em><span>/MONTH</span></div>
-      <div class="mval"><small>€</small>${cnt('inc', Math.round(cur), 'data-fmt="loc"')}<span class="mgoal"><b style="color:var(--ok)">${cnt('inc-pct', pct)}%</b> ↗ ${eur(goal)}</span></div></div>
-    ${S.income.sources.length ? incomeChart(vals, goal) : '<div class="empty">Add your first income source to see the graph.</div>'}
-    <div class="axis">${months.map((m, i) => i % 2 ? '' : `<span>${m.toLocaleDateString('en-GB', { month: 'short' })}</span>`).join('')}</div>
-    <div class="hero" style="margin-top:6px"><div class="pill"><b>${diff === null ? '–' : (diff >= 0 ? '+' : '') + diff + '%'}</b><span>vs last month</span></div><div class="pill"><b>€${cnt('inc-12', Math.round(total12), 'data-fmt="loc"')}</b><span>last 12 months</span></div></div>
-    <div class="metric" style="margin-top:18px"><div class="mhead"><em>Left after subscriptions</em><span>/MONTH</span></div>
-      <div class="mval"><small>€</small>${cnt('inc-net', Math.round(cur - subTotal()), 'data-fmt="loc"')}<span class="mgoal">${eur(subTotal())} subscriptions</span></div></div>
-    ${S.income.sources.length ? incomeChart(vals.map(v => v - subTotal()), 0, '#d6d6db', 'ng') : ''}
-    <div class="axis">${months.map((m, i) => i % 2 ? '' : `<span>${m.toLocaleDateString('en-GB', { month: 'short' })}</span>`).join('')}</div>
-    <h2>Sources</h2>
-    ${S.income.sources.length ? S.income.sources.map(sr => `<div class="card flat row" data-act="editsrc" data-id="${sr.id}"><div class="grow"><div class="name">${esc(sr.name)}</div><div class="meta">${sr.recurring ? 'Monthly, recurring' : 'One month only'}</div></div><b class="amt">${eur(srcValue(sr, mk))}</b></div>`).join('') : ''}
-    <div class="actions"><button class="btn primary" data-act="newsrc">+ Add source</button><button class="btn" data-act="incgoal">Monthly goal</button></div>${subsHtml()}
-    `;
+  const total12 = vals.reduce((a, b) => a + b, 0), net = cur - subTotal();
+  const mk = mkey(now), have = S.income.sources.length > 0;
+  const axis = `<div class="axis">${months.map((m, i) => i % 2 ? '' : `<span>${m.toLocaleDateString('en-GB', { month: 'short' })}</span>`).join('')}</div>`;
+  v.innerHTML = `<div class="glass card incc"><div class="clabel"><span class="mono">THIS MONTH</span>${diff === null ? '' : `<span class="deltapill ${diff >= 0 ? 'up' : 'down'}">${diff >= 0 ? '▲' : '▼'} ${Math.abs(diff)}%</span>`}</div>
+      <div class="irow"><div class="bigno big"><small>€</small>${cnt('inc', Math.round(cur), 'data-fmt="loc"')}</div>
+        <div class="dring sm"><svg viewBox="0 0 110 110"><circle cx="55" cy="55" r="46" class="rbg"/><circle cx="55" cy="55" r="46" class="rfg" style="stroke-dasharray:289;stroke-dashoffset:${(289 * (1 - pct / 100)).toFixed(1)}"/></svg><b>${pct}<small>%</small></b></div></div>
+      <div class="meta">Goal ${eur(goal)} per month</div>
+      ${have ? `<div style="margin-top:10px">${incomeChart(vals, goal)}</div>${axis}` : ''}</div>
+    <div class="grid2">
+      <div class="glass card tilecard"><div class="mono">AFTER SUBSCRIPTIONS</div><div class="bigno" style="margin-top:8px">${eur(net)}</div><div class="meta">${eur(subTotal())} subscriptions</div></div>
+      <div class="glass card tilecard"><div class="mono">LAST 12 MONTHS</div><div class="bigno" style="margin-top:8px">${eur(total12)}</div><div class="meta">avg ${eur(total12 / 12)} a month</div></div></div>
+    <div class="sect"><span class="mono">SOURCES</span><button class="chipbtn" data-act="newsrc">${IC.plus} Add</button></div>
+    ${have ? `<div class="glass card sgroup">${S.income.sources.map(sr => { const a = srcValue(sr, mk), sh = cur ? Math.round(a / cur * 100) : 0;
+      return `<div class="srow col" data-act="editsrc" data-id="${sr.id}"><div class="row" style="width:100%"><div class="grow"><div class="name">${esc(sr.name)}</div><div class="meta">${sr.recurring ? 'Monthly, recurring' : 'One month only'}</div></div><b class="amt">${eur(a)}</b></div>${barHtml('src' + sr.id, sh, 'green')}</div>`; }).join('')}</div>`
+      : `<div class="glass card emptyviz"><span class="eic">${IC.income}</span><div class="cititle">No income yet</div><div class="meta">Add a source to see your income graph.</div></div>`}
+    <button class="btn wide" data-act="incgoal">Set monthly goal</button>
+    ${subsHtml()}`;
 }
 function sourceSheet(sr) {
   const n = sr || { name: '', recurring: true, entries: {} };
@@ -767,6 +786,7 @@ function showSummary(d) {
   delete prevCount.daysc; runCounts(false);
 }
 /* ---------- stats ---------- */
+const colChart = (arr, cls = '') => `<div class="cols ${cls}">${arr.map(x => `<div class="col ${x.hi ? 'hi' : ''}"><em>${x.v === null ? '' : x.v}</em><div class="colbar"><i style="height:${Math.max(4, x.h)}%"></i></div><span>${x.l}</span></div>`).join('')}</div>`;
 function viewStats(v) {
   const t = today(), si = streakInfo();
   const last7 = Array.from({ length: 7 }, (_, i) => addDays(t, i - 6));
@@ -775,14 +795,9 @@ function viewStats(v) {
   const weekPct = withDue.length ? Math.round(withDue.reduce((a, x) => a + x.r.ratio, 0) / withDue.length * 100) : 0;
   const months = Array.from({ length: 6 }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 5 + i); return d; });
   const monthly = months.map(md => {
-    const n = new Date(md.getFullYear(), md.getMonth() + 1, 0).getDate();
-    let sum = 0, c = 0;
-    for (let i = 1; i <= n; i++) {
-      const d = `${md.getFullYear()}-${pad(md.getMonth() + 1)}-${pad(i)}`;
-      if (d > t) break;
-      const s = dayStats(d); if (s.due) { sum += s.ratio; c++; }
-    }
-    return { label: md.toLocaleDateString('en-GB', { month: 'short' }), r: c ? sum / c : 0 };
+    const n = new Date(md.getFullYear(), md.getMonth() + 1, 0).getDate(); let sum = 0, c = 0;
+    for (let i = 1; i <= n; i++) { const d = `${md.getFullYear()}-${pad(md.getMonth() + 1)}-${pad(i)}`; if (d > t) break; const s = dayStats(d); if (s.due) { sum += s.ratio; c++; } }
+    return { label: md.toLocaleDateString('en-GB', { month: 'short' }), r: c ? Math.round(sum / c * 100) : 0 };
   });
   const maxW = Math.max(S.water.goal, ...last7.map(d => S.water.log[d] || 0));
   const start = addDays(weekStart(t), -52 * 7);
@@ -793,34 +808,28 @@ function viewStats(v) {
     const bg = !s.due ? '' : s.complete && s.done ? 'background:var(--ok)' : s.ratio > 0 ? `background:rgba(214,214,219,${(.2 + s.ratio * .8).toFixed(2)})` : s.complete ? 'background:var(--rest)' : '';
     heat += `<i style="${bg}" title="${d}"></i>`;
   }
-  let cons = '';
-  for (let i = 29; i >= 0; i--) {
-    const d = addDays(t, -i), s2 = dayStats(d);
-    const bg = !s2.due ? '' : s2.complete && s2.done ? 'background:var(--ok)' : s2.ratio > 0 ? `background:rgba(214,214,219,${(.2 + s2.ratio * .8).toFixed(2)})` : s2.complete ? 'background:var(--rest)' : '';
-    cons += `<i style="${bg}"></i>`;
-  }
-  const bars = (arr, cls = '') => `<div class="glass"><div class="bars ${cls}">${arr.map(x => `<div><i style="height:${Math.max(3, x.h)}%"></i></div>`).join('')}</div>
-    <div class="labels">${arr.map(x => `<span>${x.l}</span>`).join('')}</div></div>`;
-  const refl = Object.keys(S.reflections).sort().slice(-7).map(d => {
-    const r = S.reflections[d]; const m = r.mood;
-    return { l: parse(d).toLocaleDateString('en-GB', { weekday: 'short' }).slice(0, 2), h: m == null ? 0 : (m + 1) * 20 };
-  });
   const perHabit = S.habits.filter(h => !h.archived).map(h => ({ h, s: habitStreak(h), r: rate30(h) })).sort((a, b) => b.s.cur - a.s.cur);
   const catRows = CATS.map(c => {
     const rs = S.habits.filter(h => h.cat === c && !h.archived).map(rate30).filter(x => x !== null);
     if (!rs.length) return '';
-    const v = Math.round(mean(rs));
-    return `<div class="mrow cat"><span><b class="dot" style="background:${CATCOL[c]}"></b>${c}</span>${barHtml('cr:' + c, v, '', '', CATCOL[c])}<b>${v}</b><em>%</em></div>`;
+    const val = Math.round(mean(rs));
+    return `<div class="arow"><div class="atop"><b class="dot" style="background:${CATCOL[c]}"></b><span>${c}</span><b class="anum">${val}%</b></div>${barHtml('cr:' + c, val, '', '', CATCOL[c])}</div>`;
   }).join('');
-  v.innerHTML = `<h1>Stats</h1><p class="sub">Your progress at a glance.</p>
-    <div class="hero"><div class="glass"><b>${cnt('s-week', weekPct)}%</b><span>This week</span></div><div class="glass"><b>🔥 ${cnt('s-streak', si.cur)}</b><span>Streak</span></div><div class="glass"><b>${cnt('s-best', si.best)}</b><span>Best streak</span></div></div>
-    <h2>Insights <span>daily reflection</span></h2>${insightsHtml()}
-    <h2>Monthly completion</h2>${bars(monthly.map(x => ({ l: x.label, h: x.r * 100 })))}
-    <h2>Water per day</h2>${bars(last7.map(d => ({ l: DOW[dowMon(d)], h: (S.water.log[d] || 0) / maxW * 100 })), 'blue')}
-    <h2>Consistency <span>last 30 days</span></h2><div class="cons">${cons}</div>
-    ${catRows ? `<h2>By category <span>last 30 days</span></h2><div class="glass card">${catRows}</div>` : ''}
-    <h2>Habit streaks</h2>
-    ${perHabit.length ? perHabit.map(({ h, s, r }) => `<div class="card flat row"><div class="grow"><div class="name">${esc(h.name)}</div><div class="meta"><span class="chip" style="background:color-mix(in srgb,${CATCOL[h.cat]} 22%,transparent);color:${CATCOL[h.cat]}">${h.cat}</span>Best ${s.best}${r === null ? '' : ' · ' + r + '% (30 days)'}</div></div><b style="font-size:22px">🔥 ${s.cur}${h.period === 'week' ? ' wk' : ''}</b></div>`).join('') : '<div class="glass empty">Add habits to see streaks.</div>'}`;
+  const ring = (pct, key, lab) => `<div class="glass card kpi">${dayRing(pct, key)}<span>${lab}</span></div>`;
+  v.innerHTML = `<div class="kpis">${ring(weekPct, 'kw', 'This week')}
+      <div class="glass card kpi"><span class="flame big">${IC.flame}</span><b>${cnt('s-streak', si.cur)}</b><span>Streak</span></div>
+      <div class="glass card kpi"><span class="flame big dimf">${IC.growth}</span><b>${cnt('s-best', si.best)}</b><span>Best</span></div></div>
+    <div class="sect"><span class="mono">LAST 7 DAYS</span></div>
+    <div class="glass card">${colChart(week.map(x => ({ l: DOW[dowMon(x.d)], h: x.r.due ? x.r.ratio * 100 : 0, v: x.r.due ? Math.round(x.r.ratio * 100) : null, hi: x.d === t })))}</div>
+    <div class="sect"><span class="mono">MONTHLY COMPLETION</span></div>
+    <div class="glass card">${colChart(monthly.map((x, i) => ({ l: x.label, h: x.r, v: x.r + '%', hi: i === 5 })))}</div>
+    <div class="sect"><span class="mono">THIS YEAR</span></div>
+    <div class="glass card"><div class="heat">${heat}</div></div>
+    ${catRows ? `<div class="sect"><span class="mono">BY CATEGORY</span><span class="mono dimm">LAST 30 DAYS</span></div><div class="glass card sgroup">${catRows}</div>` : ''}
+    <div class="sect"><span class="mono">HABIT STREAKS</span></div>
+    ${perHabit.length ? `<div class="glass card sgroup">${perHabit.map(({ h, s, r }) => `<div class="srow"><b class="dot" style="background:${CATCOL[h.cat]}"></b><div class="grow"><div class="name">${esc(h.name)}</div><div class="meta">Best ${s.best}${r === null ? '' : ' · ' + r + '% in 30 days'}</div></div><span class="streakpill">${IC.flame}${s.cur}${h.period === 'week' ? 'w' : ''}</span></div>`).join('')}</div>` : `<div class="glass card emptyviz"><span class="eic">${IC.habits}</span><div class="cititle">No habits yet</div><div class="meta">Add habits in Plan to see streaks.</div></div>`}
+    <div class="sect"><span class="mono">WATER</span><span class="mono dimm">LAST 7 DAYS</span></div>
+    <div class="glass card">${colChart(last7.map(d => ({ l: DOW[dowMon(d)], h: (S.water.log[d] || 0) / maxW * 100, v: null, hi: d === t })), 'blue')}</div>`;
 }
 
 /* ---------- more / settings ---------- */
@@ -830,19 +839,145 @@ function viewPlan(v) {
   v.innerHTML = head('SCHEDULE', 'Plan', sub.plan === 'habits' ? '<button class="btn small primary" data-act="newhabit">+ Habit</button>' : '') +
     seg('plan', [['cal', 'Calendar'], ['habits', 'Habits']]) + body;
 }
-function viewBody(v) {
-  const s = sub.body;
-  const body = s === 'food' ? embed(viewNutrition) : s === 'plans' ? embed(viewGallery) : liftsHtml();
-  v.innerHTML = head('TRAIN AND FUEL', 'Body') + seg('body', [['gym', 'Gym'], ['food', 'Food'], ['plans', 'Plans']]) + body;
+/* ---------- body: gym plan and food ---------- */
+const GYM_SHORT = ['Chest', 'Back', 'Shoulders'];
+function exCard(di, k, n, sets) {
+  const key = liftKey(di, n), l = liftLatest(key);
+  return `<div class="exrow ex2"><span class="exn">${k + 1}</span><div class="grow"><div class="name">${esc(n)}</div><div class="exmeta"><span class="setchip">${esc(sets)}</span><span class="meta liftnote">${esc(liftNote(key))}</span></div></div>
+    <label class="kgbox kgbig"><input class="kginput" type="number" inputmode="decimal" step="0.5" min="0" max="999" data-lift="${esc(key)}" value="${l ? l.kg : ''}" placeholder="–" aria-label="Weight in kg for ${esc(n)}"><span>kg</span></label></div>`;
 }
+function gymHtml() {
+  const plan = PHOTOS.find(p => p.id === 'plan'), d = plan.days[gymDay], t = today();
+  const logged = d.ex.filter(([n]) => { const l = liftLatest(liftKey(gymDay, n)); return l && l.d === t; }).length;
+  const hasData = Object.keys(S.lifts).length > 0;
+  return `<div class="daypick">${plan.days.map((x, i) => `<button class="${i === gymDay ? 'on' : ''}" data-act="gday" data-i="${i}"><b>${i + 1}</b><span>${GYM_SHORT[i] || x.name}</span></button>`).join('')}</div>
+    <div class="glass card gymhero"><div class="gh-l"><div class="mono">DAY ${gymDay + 1}</div><div class="gh-t">${esc(d.focus)}</div>
+      <div class="meta">${d.ex.length} exercises · ${d.ex.length * 3} sets</div>
+      <div class="gprog">${barHtml('gp' + gymDay + t, Math.round(logged / d.ex.length * 100))}<span class="meta">${logged}/${d.ex.length} weights logged today</span></div></div>
+      ${bodyFigures(DAY_HOT[gymDay].front, DAY_HOT[gymDay].back)}</div>
+    <div class="sect"><span class="mono">EXERCISES</span><span class="mono dimm">TYPE YOUR KG</span></div>
+    ${d.ex.map(([n, sx], k) => exCard(gymDay, k, n, sx)).join('')}
+    ${hasData ? `<div class="sect"><span class="mono">STRENGTH PROGRESS</span></div>${liftsHtml()}` : ''}`;
+}
+const rangeCard = (k, label, val, goal, max, step, unit) => `<div class="glass card nutc"><div class="clabel"><span class="mono">${label}</span><span class="mono dimm">GOAL ${goal} ${unit.toUpperCase()}</span></div>
+  <div class="nutrow"><button class="rbtn" data-act="nstep" data-k="${k}" data-d="${-step}" aria-label="Less">−</button><div class="bigno"><span id="${k}v">${val}</span><small> ${unit}</small></div><button class="rbtn" data-act="nstep" data-k="${k}" data-d="${step}" aria-label="More">+</button></div>
+  <div class="rwrap"><input type="range" class="bigrange ${val >= goal ? 'hit' : ''}" data-k="${k}" min="0" max="${max}" step="${step}" value="${val}" style="--p:${val / max * 100}%" aria-label="${label}"><i class="gmark" style="left:${Math.min(100, goal / max * 100)}%"></i></div>
+  <div class="rtick"><span>0</span><span>${max}</span></div></div>`;
+function foodHtml() {
+  const d = nutDay(), g = S.nutrition.goal, t = today();
+  const sup = S.nutrition.supps, log = S.nutrition.supplog[t] || {}, taken = sup.filter(x => log[x.id]).length;
+  const mk = Math.max(100, Math.ceil(g.kcal * 1.5 / 50) * 50), mp = Math.max(10, Math.ceil(g.protein * 1.6 / 5) * 5);
+  return `${rangeCard('kcal', 'CALORIES', d.kcal, g.kcal, mk, 50, 'kcal')}${rangeCard('protein', 'PROTEIN', d.protein, g.protein, mp, 5, 'g')}
+    <div class="sect"><span class="mono">SUPPLEMENTS</span><span class="mono dimm">${sup.length ? taken + '/' + sup.length + ' TAKEN' : 'NONE YET'}</span></div>
+    <div class="glass card sgroup">${sup.length ? sup.map(x => `<div class="srow"><button class="stick ${log[x.id] ? 'on' : ''}" data-act="supptoggle" data-id="${x.id}" aria-label="Taken">${IC.tick}</button><div class="grow" data-act="editsupp" data-id="${x.id}"><div class="name">${esc(x.name)}</div>${x.note ? `<div class="meta">${esc(x.note)}</div>` : ''}</div></div>`).join('') : '<div class="meta" style="padding:14px 0">Add the supplements you take. Then tick them off every day.</div>'}
+      <button class="btn wide" data-act="newsupp">+ Add supplement</button></div>
+    ${waterCard(t)}`;
+}
+function suppSheet(x) {
+  openSheet(`<h3>${x ? 'Edit supplement' : 'New supplement'}</h3><label>Name</label><input id="suname" value="${x ? esc(x.name) : ''}" placeholder="e.g. Creatine, Vitamin D">
+    <label>Note (optional)</label><input id="sunote" value="${x && x.note ? esc(x.note) : ''}" placeholder="e.g. 5 g with breakfast">
+    <div class="actions">${x ? `<button class="btn danger" data-act="delsupp" data-id="${x.id}">Delete</button>` : ''}<button class="btn" data-act="closesheet">Cancel</button><button class="btn primary" data-act="savesupp" data-id="${x ? x.id : ''}">Save</button></div>`);
+}
+document.addEventListener('input', e => {
+  const el = e.target.closest && e.target.closest('.bigrange'); if (!el) return;
+  const k = el.dataset.k, val = Number(el.value), day = S.nutrition.logs[today()] = S.nutrition.logs[today()] || { kcal: 0, protein: 0 };
+  day[k] = val; el.style.setProperty('--p', val / el.max * 100 + '%'); el.classList.toggle('hit', val >= S.nutrition.goal[k]);
+  const out = document.getElementById(k + 'v'); if (out) out.textContent = val; buzz(3); save();
+});
+function viewBody(v) {
+  v.innerHTML = head('TRAIN AND FUEL', 'Body') + seg('body', [['gym', 'Gym'], ['food', 'Food']]) + (sub.body === 'food' ? foodHtml() : gymHtml());
+}
+
 function viewGrowth(v) {
   const s = sub.growth;
   let body;
   if (s === 'goals') body = embed(viewGoals);
   else if (s === 'income') body = embed(viewIncome);
   else if (s === 'stats') body = embed(viewStats);
-  else body = wheelCard(true) + `<div class="sect"><span class="mono">HEAT MAP</span><span class="mono dimm">${heatCat === 'All' ? 'all areas' : heatCat}</span></div>${heatHtml()}`;
+  else body = wheelCard(true);
   v.innerHTML = head('PROGRESS', 'Growth') + seg('growth', [['wheel', 'Wheel'], ['goals', 'Goals'], ['income', 'Income'], ['stats', 'Stats']]) + body;
+}
+
+/* ---------- wellbeing tab: daily review, conclusions and tips for tomorrow ---------- */
+const TIPS = {
+  mood: 'Start tomorrow with a 10 minute walk in daylight and message one person you like.',
+  energy: 'Drink a big glass of water when you wake up, eat a real breakfast and keep caffeine before 2 pm.',
+  sleep: 'Be in bed 45 minutes earlier, switch screens off 30 minutes before and keep the room cool and dark.',
+  calm: 'Do 5 minutes of slow breathing (4 seconds in, 6 out) in the morning and before bed. Plan fewer things.',
+  motivation: 'Pick one small win for the first hour and do it before you check your phone.',
+  satisfaction: 'Write down the 3 things that matter tomorrow. Finishing those is enough.',
+  body: 'Stretch for 10 minutes and take a lighter session if you are still sore.',
+  training: 'Fix a time for your workout and pack your gym bag tonight.',
+  diet: 'Prepare your meals tonight and plan the protein for each meal.',
+  moneywork: 'Block one focused hour for income work first thing, for example filming or posting.',
+  spend: 'Set a spending limit for tomorrow and skip unplanned purchases.',
+  moneyconf: 'Open Growth and check your income numbers. Seeing small progress calms worry.',
+  social: 'Meet or call one person tomorrow, even for 10 minutes.',
+  convo: 'Ask two open questions in your next conversation and listen fully.',
+  reach: 'Send one message to a friend or help someone with something small.',
+  learn: 'Reserve 30 minutes for reading or a course with your phone out of reach.',
+  focus: 'Put your phone in another room while you work and use 25 minute focus blocks.',
+  deep: 'Plan one 2 hour deep work block in the morning with notifications off.',
+  lookconf: 'Do your full care routine and wear something you feel good in.',
+  groom: 'Do your grooming and skincare routine tonight before bed.',
+  posture: 'Set 3 posture reminders and do 5 minutes of shoulder and neck mobility.',
+};
+function answerText(q, r) {
+  const a = r[q.id];
+  return q.type === 'emoji' ? EMOJI[a] : q.type === 'abc' ? q.opts[a] : a + '/10';
+}
+function analyse(d) {
+  const r = S.reflections[d], o = rOverall(r);
+  const strengths = [], problems = [];
+  REFLECTION.forEach(q => { const sc = rScore(r, q.id); if (sc === null) return; if (sc >= 3.2) strengths.push({ q, sc }); else if (sc <= 1.2) problems.push({ q, sc }); });
+  strengths.sort((a, b) => b.sc - a.sc); problems.sort((a, b) => a.sc - b.sc);
+  const avg = periodAvg(addDays(d, -14), addDays(d, -1));
+  const gs = WGROUPS.map(g => ({ g, v: rGroup(r, g), avg: periodGroup(addDays(d, -14), addDays(d, -1), g) })).filter(x => x.v !== null);
+  const drops = gs.filter(x => x.avg !== null && x.v - x.avg <= -10).sort((a, b) => (a.v - a.avg) - (b.v - b.avg));
+  const rises = gs.filter(x => x.avg !== null && x.v - x.avg >= 10).sort((a, b) => (b.v - b.avg) - (a.v - a.avg));
+  const verdict = o >= 75 ? 'A strong day. Keep the same routine and protect what worked.' : o >= 55 ? 'A solid day with some room to improve.' : o >= 35 ? 'A mixed day. A few fixes tomorrow will lift it.' : 'A tough day. Be kind to yourself and keep tomorrow simple.';
+  const missed = S.habits.filter(h => !h.archived && !isWeekly(h) && habitDue(h, d) && !isDone(h, d) && !isRest(h, d));
+  const tips = problems.slice(0, 4).map(p => ({ title: p.q.label, text: TIPS[p.q.id] }));
+  if (missed.length) tips.push({ title: 'Habits', text: `You missed ${missed.slice(0, 3).map(h => '<b>' + esc(h.name) + '</b>').join(', ')}. Do ${missed.length === 1 ? 'it' : 'them'} early tomorrow, before anything else.` });
+  if ((S.water.log[d] || 0) < S.water.goal * .8) tips.push({ title: 'Water', text: `You drank ${S.water.log[d] || 0} of ${S.water.goal} ml. Have a glass right after waking and a flask by noon.` });
+  if (o < 40 && tips.length > 3) tips.length = 3;
+  const ins = computeInsights();
+  return { o, avg, gs, drops, rises, strengths, problems, verdict, tips, pattern: ins && ins.length ? ins[0].text : null };
+}
+function viewWell(v) {
+  const dates = reflDates(), t = today();
+  const d = wbDay && S.reflections[wbDay] ? wbDay : (dates.length ? dates[dates.length - 1] : t);
+  const has = !!S.reflections[d], idx = dates.indexOf(d);
+  const todayDone = !!S.reflections[t];
+  const cta = `<button class="glass card checkin" data-act="reflect"><div class="ciring">${IC.sun}</div><div class="grow"><div class="mono">DAILY CHECK-IN</div><div class="cititle">${todayDone ? 'Edit today' : 'Start today'}</div><div class="meta">20 quick taps, no typing</div></div><span class="chev">›</span></button>`;
+  if (!has) {
+    v.innerHTML = head('DAILY REVIEW', 'Wellbeing') + cta + `<div class="glass card emptyviz"><span class="eic">${IC.well}</span><div class="cititle">Your review appears here</div><div class="meta">Answer the check-in once. You get your day score, what went well, what went wrong and what to do tomorrow. After a week you also see patterns.</div></div>`;
+    return;
+  }
+  const a = analyse(d);
+  const dayLabel = d === t ? 'Today' : d === addDays(t, -1) ? 'Yesterday' : parse(d).toLocaleDateString('en-GB', { weekday: 'long' });
+  const cmp = a.avg === null ? 'This is your first score to compare against.' : a.o >= a.avg + 3 ? `${Math.round(a.o - a.avg)} points above your 14-day average (${Math.round(a.avg)}).` : a.o <= a.avg - 3 ? `${Math.round(a.avg - a.o)} points below your 14-day average (${Math.round(a.avg)}).` : `Right around your 14-day average (${Math.round(a.avg)}).`;
+  const series = Array.from({ length: 14 }, (_, i) => { const x = addDays(d, i - 13); return S.reflections[x] ? rOverall(S.reflections[x]) : null; });
+  const word = x => x >= 70 ? 'Strong' : x >= 45 ? 'Okay' : 'Weak';
+  v.innerHTML = head('DAILY REVIEW', 'Wellbeing') + (todayDone ? '' : cta) + `
+    <div class="daynav"><button data-act="wbprev" ${idx <= 0 ? 'disabled' : ''} aria-label="Earlier">‹</button><b>${dayLabel} · ${parse(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</b><button data-act="wbnext" ${idx >= dates.length - 1 ? 'disabled' : ''} aria-label="Later">›</button></div>
+    <div class="glass card hero3">${dayRing(a.o, 'wb' + d)}<div class="wbtxt"><div class="mono">DAY SCORE</div><div class="verdict">${a.verdict}</div><div class="meta">${cmp}</div></div></div>
+    ${spark(series) ? `<div class="glass card"><div class="clabel"><span class="mono">LAST 14 DAYS</span></div>${spark(series)}</div>` : ''}
+    <div class="sect"><span class="mono">AREAS</span></div>
+    <div class="glass card sgroup">${a.gs.map(x => { const col = WCOL[x.g], dl = x.avg === null ? null : Math.round(x.v - x.avg);
+      return `<div class="arow"><div class="atop"><b class="dot" style="background:${col}"></b><span>${WNAME[x.g]}</span><em class="${x.v >= 70 ? 'up' : x.v < 45 ? 'down' : ''}">${word(x.v)}</em><b class="anum">${x.v}</b>${dl === null || Math.abs(dl) < 4 ? '' : `<i class="${dl > 0 ? 'up' : 'down'}">${dl > 0 ? '▲' : '▼'}${Math.abs(dl)}</i>`}</div>${barHtml('wa:' + x.g + d, x.v, '', '', col)}</div>`; }).join('')}</div>
+    <div class="sect"><span class="mono">CONCLUSIONS</span></div>
+    <div class="glass card concl">
+      ${a.strengths.length ? `<div class="chead good">${IC.tick}<span>What went well</span></div>${a.strengths.slice(0, 4).map(x => `<div class="crow"><span>${x.q.label}</span><em>${answerText(x.q, S.reflections[d])}</em></div>`).join('')}` : ''}
+      ${a.problems.length ? `<div class="chead bad"><svg viewBox="0 0 24 24" class="o"><path d="M12 7v6M12 17v.5"/></svg><span>What held you back</span></div>${a.problems.slice(0, 5).map(x => `<div class="crow"><span>${x.q.label}</span><em>${answerText(x.q, S.reflections[d])}</em></div>`).join('')}` : '<div class="chead good">' + IC.tick + '<span>No problems found today</span></div>'}
+      ${a.drops.length ? `<div class="cnote down">${a.drops.slice(0, 2).map(x => `<b>${WNAME[x.g]}</b> dropped ${Math.round(x.avg - x.v)} points below your normal`).join('. ')}.</div>` : ''}
+      ${a.rises.length ? `<div class="cnote up">${a.rises.slice(0, 2).map(x => `<b>${WNAME[x.g]}</b> was ${Math.round(x.v - x.avg)} points above your normal`).join('. ')}.</div>` : ''}
+      ${a.pattern ? `<div class="cnote">Pattern in your data: ${a.pattern}</div>` : ''}
+    </div>
+    <div class="sect"><span class="mono">FOR TOMORROW</span><span class="mono dimm">${a.tips.length} STEPS</span></div>
+    <div class="glass card tomorrow">${a.tips.length ? a.tips.map((x, i) => `<div class="trow"><span class="tnumb">${i + 1}</span><div><div class="ttl">${x.title}</div><div class="meta" style="color:var(--text);opacity:.82">${x.text}</div></div></div>`).join('') : `<div class="trow"><span class="tnumb">✓</span><div><div class="ttl">Keep it going</div><div class="meta">Nothing to fix. Repeat what worked today.</div></div></div>`}</div>
+    <div class="sect"><span class="mono">TRENDS AND PATTERNS</span></div>
+    ${insightsHtml()}`;
 }
 
 const setRow = (ic, title, sub, right) => `<div class="srow"><span class="sic">${IC[ic]}</span><div class="grow"><div class="name">${title}</div>${sub ? `<div class="meta">${sub}</div>` : ''}</div>${right || ''}</div>`;
@@ -886,25 +1021,18 @@ function viewMore(v) {
       <input id="importfile" type="file" accept="application/json,.json" style="display:none">
     </div>
     <div class="sect"><span class="mono">ABOUT</span></div>
-    <div class="glass card sgroup">${setRow('growth', 'SI app', 'Version 4.1')}<button class="btn danger wide" data-act="wipe">Delete all data</button></div>`;
+    <div class="glass card sgroup">${setRow('growth', 'SI app', 'Version 4.2')}<button class="btn danger wide" data-act="wipe">Delete all data</button></div>`;
 }
 
 /* ---------- plans and routines (built in the app, no pictures) ---------- */
 const PHOTOS = [
-  { id: 'plan', title: '3-day training plan', note: 'Chest, back and shoulders on rotation, with sprint intervals for tennis.', cat: 'Physique',
+  { id: 'plan', title: '3-day training plan', note: 'Chest and triceps, back and biceps, shoulders and torso.', cat: 'Physique',
     days: [
       { name: 'Day 1', focus: 'Chest, triceps, abs', ex: [['Chest press (machine)', '3 × 8–12'], ['Incline chest press', '3 × 8–12'], ['Butterfly (machine)', '3 × 12–15'], ['Dip machine', '3 × 10–12'], ['Abdominal press (machine)', '3 × 12–15']] },
       { name: 'Day 2', focus: 'Back, biceps', ex: [['Lat pull (machine)', '3 × 8–12'], ['Seated row (machine)', '3 × 8–12'], ['Lat pulldown', '3 × 10–12'], ['Biceps curl (machine)', '3 × 10–15']] },
       { name: 'Day 3', focus: 'Shoulders, rotators, torso, abs', ex: [['Shoulder press (machine)', '3 × 8–12'], ['Lateral raise (machine)', '3 × 12–15'], ['Reverse butterfly', '3 × 12–15'], ['Torso rotation', '3 × 12 per side'], ['Abdominal press (machine)', '3 × 12–15']] },
     ],
     extra: [] },
-  { id: 'evening', title: 'Evening routine', note: 'Eight steps before bed, plus whitening strip and brows when needed.', cat: 'Looks',
-    steps: ['Wash your hands, so they are clean', 'Wash your face with clean hands', 'Apply cleanser', 'Brush your teeth', 'Apply moisturizer', 'Castor oil on eyebrows and lashes', 'Jaw exercise', 'Eye exercise'],
-    extra: [{ title: 'Evening, before bed', items: [['Whitening strip', 'Apply after brushing']] }, { title: 'When needed', items: [['Eyebrows', 'Dye them']] }] },
-  { id: 'run1', title: 'Running Unit 1', note: 'Zone 2 Cardio · 45–60 min', cat: 'Physique',
-    runSteps: [['Warm-up', '10 min'], ['Steady run', '45–60 min, even pace'], ['Cool-down', '10 min']], extra: [] },
-  { id: 'run2', title: 'Running Unit 2', note: '30/30 Interval Running · 30–35 min', cat: 'Physique',
-    runSteps: [['Warm-up', '10 min'], ['Intervals', '10–15 cycles of 30 s fast / 30 s slow']], extra: [] },
 ];
 let photoCat = 'All';
 const pill = n => `<span class="chip" style="position:static;display:inline-block">${esc(n)}</span>`;
@@ -1020,20 +1148,6 @@ function photoViewer(p) {
 
 /* ---------- nutrition (manual daily totals) ---------- */
 const nutDay = () => S.nutrition.logs[today()] || { kcal: 0, protein: 0 };
-function viewNutrition(v) {
-  const d = nutDay(), g = S.nutrition.goal;
-  const bar = (val, goal) => `<div style="height:8px;border-radius:99px;background:var(--line);overflow:hidden"><i style="display:block;height:100%;width:${goal ? Math.min(100, Math.round(val / goal * 100)) : 0}%;background:var(--accent)"></i></div>`;
-  v.innerHTML = `<h1>Nutrition</h1><p class="sub">Enter your calories and protein for today.</p>
-    ${hydrationHtml(today())}
-    <div class="glass card"><div class="meta">Calories</div><div class="name" style="font-size:26px">${d.kcal} <span class="meta">/ ${g.kcal} kcal</span></div>${bar(d.kcal, g.kcal)}
-      <div class="meta" style="margin-top:14px">Protein</div><div class="name">${d.protein} <span class="meta">/ ${g.protein} g</span></div>${bar(d.protein, g.protein)}</div>
-    <h2>Today</h2>
-    <div class="glass card"><label style="margin-top:0">Calories eaten (kcal)</label><input id="nkcal" type="number" inputmode="numeric" value="${d.kcal || ''}" placeholder="0">
-      <label>Protein eaten (g)</label><input id="nprot" type="number" inputmode="numeric" value="${d.protein || ''}" placeholder="0">
-      <div class="actions"><button class="btn primary" data-act="savenut">Save today</button></div></div>
-    <div class="actions"><button class="btn" data-act="nutgoal">Daily goal</button></div>`;
-}
-
 // category filter that folds away, so the categories are not always on screen
 const foldCats = (label, html) => `<details class="fold"><summary>${label}</summary><div class="cats" style="margin:10px 0 0">${html}</div></details>`;
 
@@ -1067,13 +1181,9 @@ function viewHabits(v) {
   // grouped by category, so the list is easier to scan
   const groups = habitCat === 'All' ? CATS.map(c => [c, shown.filter(h => h.cat === c)]).filter(g => g[1].length) : [[habitCat, shown]];
   v.innerHTML = `<h1>Habits</h1><p class="sub">Check off today's habits.</p>
-    <div class="actions" style="margin:0 0 12px"><button class="btn primary" data-act="newhabit">+ New habit</button></div>
     ${foldCats('Category: ' + habitCat, cats.map(c => `<button class="${habitCat === c ? 'on' : ''}" data-act="hcat" data-c="${c}">${c}</button>`).join(''))}
     ${shown.length ? groups.map(([c, list]) => `<div class="hgroup"><div class="hghead"><b class="dot" style="background:${CATCOL[c]}"></b>${c}<span>${list.length}</span></div>${tiles(list.map(h => habitRow(h, d)).join(''))}</div>`).join('') : `<div class="glass empty">${S.habits.length ? 'Nothing due here today.' : 'No habits yet. Tap + New habit to create your first one.'}</div>`}
-    <details class="fold plansfold"><summary>Plans and routines</summary><div class="plansin" style="margin-top:10px"></div></details>`;
-  const pl = document.createElement('div'); viewGallery(pl);
-  pl.querySelector('h1') && pl.querySelector('h1').remove(); pl.querySelector('p.sub') && pl.querySelector('p.sub').remove();
-  v.querySelector('.plansin').append(...pl.childNodes);
+`;
 }
 
 // Stats page now holds the calendar, the year heat map and the stats
@@ -1093,11 +1203,8 @@ function viewStatsAll(v) {
 function viewGoalsAll(v) { viewGoals(v); }
 const subTotal = () => S.subs.reduce((a, s) => a + s.amount, 0);
 function subsHtml() {
-  const net = Math.round(incomeTotal(mkey(new Date())) - subTotal());
-  return `<h2>Subscriptions</h2>
-    <div class="glass card">${S.subs.length ? S.subs.map(s => `<div class="row" data-act="editsub" data-id="${s.id}" style="padding:6px 0"><div class="grow"><div class="name">${esc(s.name)}</div></div><b class="amt">${eur(s.amount)}</b></div>`).join('') : '<div class="meta">No subscriptions yet.</div>'}
-      <div class="meta" style="margin-top:12px">Net income after subscriptions this month: <b>${eur(net)}</b></div>
-      <div class="actions"><button class="btn primary" data-act="newsub">+ Add subscription</button></div></div>`;
+  return `<div class="sect"><span class="mono">SUBSCRIPTIONS</span><button class="chipbtn" data-act="newsub">${IC.plus} Add</button></div>
+    <div class="glass card sgroup">${S.subs.length ? S.subs.map(x => `<div class="srow" data-act="editsub" data-id="${x.id}"><span class="sic">${IC.income}</span><div class="grow"><div class="name">${esc(x.name)}</div></div><b class="amt">${eur(x.amount)}</b></div>`).join('') + `<div class="srow"><div class="grow meta">Total per month</div><b class="amt">${eur(subTotal())}</b></div>` : '<div class="meta" style="padding:14px 0">No subscriptions yet.</div>'}</div>`;
 }
 function subSheet(s) {
   openSheet(`<h3>${s ? 'Edit subscription' : 'New subscription'}</h3>
@@ -1157,8 +1264,7 @@ const HABIT_TEMPLATES = [
   { name: 'Call a friend', cat: 'Social', type: 'bool' },
   { name: 'Skincare', cat: 'Looks', type: 'bool' },
   { name: 'Evening routine', cat: 'Routines', type: 'bool', desc: '1. Wash hands\n2. Wash face with clean hands\n3. Apply cleanser\n4. Brush teeth\n5. Apply moisturizer\n6. Castor oil on eyebrows and lashes\n7. Jaw exercise\n8. Eye exercise\n9. Whitening strip\nWhen needed: dye eyebrows' },
-  { name: 'Training plan', cat: 'Routines', type: 'bool', desc: 'Day 1: chest, triceps, abs\nChest press, incline press, butterfly, dips machine, ab crunch (3 sets each)\nDay 2: back, biceps\nLat pulldown, seated row, lat pulldown, biceps curls (3 sets each) + running intervals\nDay 3: shoulders, rotators, torso, abs\nShoulder press, lateral raise, reverse butterfly, torso rotation, ab crunch (3 sets each)\nExtras: calf raises, back extensions' },
-  { name: 'Running intervals', cat: 'Physique', type: 'bool', desc: '15 s sprint, 45 s walk, 8 to 10 rounds on the treadmill' },
+  { name: 'Training plan', cat: 'Routines', type: 'bool', desc: 'Day 1: chest, triceps, abs\nChest press, incline press, butterfly, dips machine, ab crunch (3 sets each)\nDay 2: back, biceps\nLat pulldown, seated row, lat pulldown, biceps curls (3 sets each)\nDay 3: shoulders, rotators, torso, abs\nShoulder press, lateral raise, reverse butterfly, torso rotation, ab crunch (3 sets each)\nExtras: calf raises, back extensions' },
   { name: 'Calf raises and back extensions', cat: 'Physique', type: 'bool', desc: 'Calf raises: 3 x 15-20\nBack extensions: 3 x 12-15' },
   { name: 'Jaw and eye exercise', cat: 'Looks', type: 'bool' },
   { name: 'Whitening strip', cat: 'Looks', type: 'bool' },
@@ -1322,7 +1428,7 @@ document.addEventListener('click', e => {
     }
     case 'more': go('more'); break;
     case 'sub': sub[el.dataset.t] = el.dataset.v; render(); break;
-    case 'wrange': wheelRange = +el.dataset.v; render(); break;
+    case 'wpip': setWheel(el.dataset.g, +el.dataset.v); break;
     case 'newsub': subSheet(); break;
     case 'editsub': subSheet(S.subs.find(x => x.id === id)); break;
     case 'savesub': {
@@ -1421,6 +1527,23 @@ document.addEventListener('click', e => {
       S.nutrition.goal.kcal = num('#ngk', 3250); S.nutrition.goal.protein = num('#ngp', 145);
       save(); toast('Saved'); render(); break;
     }
+    case 'gday': gymDay = +el.dataset.i; render(); break;
+    case 'nstep': {
+      const k = el.dataset.k, day = S.nutrition.logs[today()] = S.nutrition.logs[today()] || { kcal: 0, protein: 0 };
+      day[k] = Math.max(0, day[k] + Number(el.dataset.d)); buzz(5); save(); render(); break;
+    }
+    case 'supptoggle': { const l = S.nutrition.supplog[today()] = S.nutrition.supplog[today()] || {}; l[id] = !l[id]; if (l[id]) tone(700, .08); buzz(6); save(); render(); break; }
+    case 'newsupp': suppSheet(); break;
+    case 'editsupp': suppSheet(S.nutrition.supps.find(x => x.id === id)); break;
+    case 'savesupp': {
+      const name = $('#suname').value.trim(); if (!name) { toast('Enter a name'); break; }
+      const note = $('#sunote').value.trim();
+      if (id) { const x = S.nutrition.supps.find(y => y.id === id); x.name = name; x.note = note; } else S.nutrition.supps.push({ id: Date.now().toString(36), name, note });
+      save(); closeSheet(); render(); break;
+    }
+    case 'delsupp': S.nutrition.supps = S.nutrition.supps.filter(x => x.id !== id); save(); closeSheet(); render(); break;
+    case 'wbprev': { const ds = reflDates(), cur = wbDay && S.reflections[wbDay] ? wbDay : ds[ds.length - 1], i = ds.indexOf(cur); if (i > 0) wbDay = ds[i - 1]; render(); break; }
+    case 'wbnext': { const ds = reflDates(), cur = wbDay && S.reflections[wbDay] ? wbDay : ds[ds.length - 1], i = ds.indexOf(cur); if (i < ds.length - 1) wbDay = ds[i + 1]; render(); break; }
     case 'newgoal': goalSheet(); break;
     case 'editgoal': goalSheet(g); break;
     case 'savegoal': {
@@ -1445,7 +1568,7 @@ document.addEventListener('click', e => {
       if (reflStep < REFLECTION.length - 1) { reflStep++; setTimeout(reflectSheet, 180); } else reflectSheet(); break;
     case 'rnext':
       if (reflStep < REFLECTION.length - 1) { reflStep++; reflectSheet(); }
-      else { S.reflections[selDay] = reflDraft; save(); render(); showSummary(selDay); }
+      else { S.reflections[selDay] = reflDraft; wbDay = selDay; save(); closeSheet(); go('well'); toast('Day score ' + rOverall(reflDraft) + '. Your review is ready'); }
       break;
     case 'rprev': reflStep--; reflectSheet(); break;
     case 'setpin': pinSetup(); break;
