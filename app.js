@@ -47,7 +47,7 @@ const EMOJI = ['😞', '😕', '😐', '🙂', '😄'];
 const defaults = () => ({
   habits: [], logs: {}, rests: {},
   sick: { periods: [] }, // sick mode: [{ from, to }], to = null while it is still on
-  water: { goal: 2500, quick: [150, 250, 500], log: {}, hist: {} },
+  water: { goal: 2500, quick: [150, 250, 500], glass: 250, flask: 1000, log: {}, hist: {} },
   goals: [], reflections: {}, celebrated: {},
   settings: { pin: null, dayStart: 0, sound: true, haptics: true, lockAfter: 30, lastExport: null },
   income: { goal: 1000, sources: [] },
@@ -216,13 +216,24 @@ const IC = {
 IC.body = '<svg viewBox="0 0 24 24" class="o"><path d="M6.5 8v8M17.5 8v8M3.5 10v4M20.5 14v-4M6.5 12h11"/></svg>';
 IC.growth = '<svg viewBox="0 0 24 24" class="o"><path d="M12 3l7 4v6c0 4-3 7-7 8-4-1-7-4-7-8V7z"/><path d="M12 8v8M8.5 12H15.5"/></svg>';
 IC.plan = IC.calendar; IC.me = IC.gear;
-const TABS = [['today', 'Today'], ['plan', 'Plan'], ['body', 'Body'], ['growth', 'Growth'], ['me', 'Me']];
+IC.glass = '<svg viewBox="0 0 24 24" class="o"><path d="M6.5 3h11l-1.4 17a1.5 1.5 0 0 1-1.5 1.4H9.4A1.5 1.5 0 0 1 7.9 20z"/><path d="M7.2 10h9.6"/></svg>';
+IC.flask = '<svg viewBox="0 0 24 24" class="o"><path d="M9.5 2.5h5M10 2.5v4L6 11.5V20a1.8 1.8 0 0 0 1.8 1.8h8.4A1.8 1.8 0 0 0 18 20v-8.5l-4-5v-4"/><path d="M6 14h12"/></svg>';
+IC.undo = '<svg viewBox="0 0 24 24" class="o"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 0 12" transform="translate(0 -3)"/></svg>';
+IC.back = '<svg viewBox="0 0 24 24" class="o"><path d="M15 5l-7 7 7 7"/></svg>';
+IC.sound = '<svg viewBox="0 0 24 24" class="o"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
+IC.vibe = '<svg viewBox="0 0 24 24" class="o"><rect x="8" y="4" width="8" height="16" rx="2.5"/><path d="M4 9v6M20 9v6M2 11v2M22 11v2"/></svg>';
+IC.moon = '<svg viewBox="0 0 24 24" class="o"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>';
+IC.drop = '<svg viewBox="0 0 24 24" class="o"><path d="M12 3c3.5 4.2 6 7.3 6 10.5a6 6 0 0 1-12 0C6 10.3 8.5 7.2 12 3z"/></svg>';
+IC.lock = '<svg viewBox="0 0 24 24" class="o"><rect x="5" y="11" width="14" height="10" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+IC.save = '<svg viewBox="0 0 24 24" class="o"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>';
+IC.sun = '<svg viewBox="0 0 24 24" class="o"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg>';
+const TABS = [['today', 'Today'], ['plan', 'Plan'], ['body', 'Body'], ['growth', 'Growth']];
 // old screen names still work: they open the right tab and section
 const ALIAS = { habits: ['plan', 'habits'], calendar: ['plan', 'cal'], nutrition: ['body', 'food'], gallery: ['body', 'plans'], goals: ['growth', 'goals'], income: ['growth', 'income'], stats: ['growth', 'stats'], more: ['me'] };
 const sub = { plan: 'cal', body: 'gym', growth: 'wheel' };
 function renderTabs() {
   $('#tabs').innerHTML = TABS.map(([id, label]) =>
-    `<button data-tab="${id}" aria-label="${label}" class="${tab === id ? 'on' : ''}">${IC[id]}<span>${label}</span></button>`).join('');
+    `<button data-tab="${id}" aria-label="${label}" class="${tab === id ? 'on' : ''}">${IC[id]}</button>`).join('');
 }
 let lastTab = null, lastPop = null;
 const prevAnim = {};
@@ -415,7 +426,7 @@ const dayRing = (pct, key) => {
 let wheelRange = 7;
 const WGROUPS = ['Day', 'Physique', 'Money', 'Social', 'Knowledge', 'Looks'];
 const WNAME = { Day: 'Wellbeing', Physique: 'Physique', Money: 'Money', Social: 'Social', Knowledge: 'Knowledge', Looks: 'Looks' };
-const WCOL = Object.assign({}, CATCOL, { Day: '#f5d76e' });
+const WCOL = Object.assign({}, CATCOL, { Day: '#d6d6db' });
 function wheelData() {
   const t = today(), from = addDays(t, -(wheelRange - 1));
   return WGROUPS.map(g => { const v = periodGroup(from, t, g); return { g, v: v === null ? null : Math.round(v) }; });
@@ -427,9 +438,9 @@ function wheelSvg(data, size = 300) {
   const poly = data.map((d, i) => pt(i, (d.v || 0) / 100).join(',')).join(' ');
   const axes = data.map((_, i) => `<line x1="${cx}" y1="${cy}" x2="${pt(i, 1)[0]}" y2="${pt(i, 1)[1]}" class="wax"/>`).join('');
   const dots = data.map((d, i) => d.v === null ? '' : `<circle cx="${pt(i, d.v / 100)[0]}" cy="${pt(i, d.v / 100)[1]}" r="4.5" class="wdot"/>`).join('');
-  const labels = data.map((d, i) => { const [x, y] = pt(i, 1.27); const a = x < cx - 8 ? 'end' : x > cx + 8 ? 'start' : 'middle';
+  const labels = data.map((d, i) => { const [x, y] = pt(i, 1.36); const a = x < cx - 8 ? 'end' : x > cx + 8 ? 'start' : 'middle';
     return `<text x="${x}" y="${y - 2}" text-anchor="${a}" class="wl">${WNAME[d.g].toUpperCase()}</text><text x="${x}" y="${y + 15}" text-anchor="${a}" class="wv">${d.v === null ? '–' : d.v}</text>`; }).join('');
-  return `<svg viewBox="-34 0 ${size + 68} ${size}" class="wheel">${[.25, .5, .75, 1].map(k => `<polygon points="${ring(k)}" class="wring"/>`).join('')}${axes}<polygon points="${poly}" class="warea"/>${dots}${labels}</svg>`;
+  return `<svg viewBox="-34 -16 ${size + 68} ${size + 32}" class="wheel">${[.25, .5, .75, 1].map(k => `<polygon points="${ring(k)}" class="wring"/>`).join('')}${axes}<polygon points="${poly}" class="warea"/>${dots}${labels}</svg>`;
 }
 function wheelCard(full) {
   const data = wheelData(), have = data.filter(d => d.v !== null);
@@ -455,22 +466,17 @@ function viewToday(v) {
   const dateTxt = parse(d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
   const open = due.filter(h => !(isWeekly(h) ? weekDone(h, d) : isDone(h, d))).length;
   v.innerHTML = `
-    ${head(isToday ? dateTxt.toUpperCase() : 'EDITING A PAST DAY', isToday ? greeting : dateTxt, isToday ? '' : '<button class="btn small" data-act="gotoday">Back to today</button>')}
+    ${head(isToday ? dateTxt.toUpperCase() : 'EDITING A PAST DAY', isToday ? greeting : dateTxt, `${isToday ? '' : '<button class="btn small" data-act="gotoday">Today</button>'}<button class="gearbtn" data-tab="me" aria-label="Settings">${IC.gear}</button>`)}
+    ${sickNow() ? `<button class="sickpill" data-tab="me">${IC.moon}<span>Sick mode is on. Streaks are frozen.</span></button>` : ''}
     <div class="glass card hero2">
       ${dayRing(pct, 'ring' + d)}
       <div class="hmid"><div class="mono">${allDone ? 'ALL DONE ✓' : st.due ? open + ' LEFT TODAY' : 'NOTHING DUE'}</div>
         <div class="hstats"><div><b>${cnt('h-streak', si.cur)}</b><span>day streak</span></div><div><b>${cnt('h-best', si.best)}</b><span>best</span></div></div></div>
     </div>
-    ${sickCard()}
-    <div class="grid2">
-      <div class="glass card tilecard"><div class="clabel"><span class="mono">WATER</span><span class="mono dimm">${Math.round(wp * 100)}%</span></div>
-        <div class="bigno">${cnt('wml' + d, w)}<small> / ${S.water.goal} ml</small></div>${barHtml('tw' + d, Math.min(100, Math.round(wp * 100)), '', 'margin:10px 0 12px')}
-        <div class="qadd">${S.water.quick.slice(0, 3).map(q => `<button data-act="water" data-ml="${q}">+${q}</button>`).join('')}<button data-act="water" data-ml="-1" aria-label="Undo">↺</button></div></div>
-      <div class="glass card tilecard" data-act="reflect"><div class="clabel"><span class="mono">CHECK-IN</span><span class="mono dimm">${S.reflections[d] ? 'done' : 'open'}</span></div>
-        <div class="bigno">${S.reflections[d] ? rOverall(S.reflections[d]) + '<small> / 100</small>' : '<small>20 taps</small>'}</div>
-        <div class="meta" style="margin:10px 0 12px">${S.reflections[d] ? 'Day score. Tap to edit.' : 'Mood, sleep, focus. No typing.'}</div>
-        <span class="btn small primary">${S.reflections[d] ? 'Edit' : 'Start'}</span></div>
-    </div>
+    ${waterCard(d)}
+    <button class="glass card checkin" data-act="reflect"><div class="ciring">${S.reflections[d] ? `<b>${rOverall(S.reflections[d])}</b>` : IC.sun}</div>
+      <div class="grow"><div class="mono">DAILY CHECK-IN</div><div class="cititle">${S.reflections[d] ? 'Day score ' + rOverall(S.reflections[d]) : 'How was your day?'}</div><div class="meta">${S.reflections[d] ? 'Tap to edit your answers' : '20 quick taps, no typing'}</div></div>
+      <span class="chev">›</span></button>
     <div class="sect"><span class="mono">HABITS</span><span class="mono dimm">${due.length - open}/${due.length} today</span></div>
     ${due.length ? tiles(due.map(h => habitRow(h, d)).join('')) : '<div class="glass empty">No habits due today. Add some in Plan.</div>'}
     <div class="sect"><span class="mono">LIFE WHEEL</span></div>
@@ -489,7 +495,7 @@ function viewCalendar(v) {
     if (st.due) {
       if (st.complete && st.done > 0) cls += ' complete';
       else if (st.complete) cls += ' restonly';
-      else if (st.ratio > 0) style = `background:rgba(245,215,110,${(.15 + st.ratio * .75).toFixed(2)});color:${st.ratio > .55 ? '#1a1606' : 'inherit'}`;
+      else if (st.ratio > 0) style = `background:rgba(214,214,219,${(.15 + st.ratio * .75).toFixed(2)});color:${st.ratio > .55 ? '#0b0b0c' : 'inherit'}`;
     }
     if (isSick(d)) cls += ' sick';
     if (d === today()) cls += ' today';
@@ -593,7 +599,7 @@ function viewIncome(v) {
     <div class="hero" style="margin-top:6px"><div class="pill"><b>${diff === null ? '–' : (diff >= 0 ? '+' : '') + diff + '%'}</b><span>vs last month</span></div><div class="pill"><b>€${cnt('inc-12', Math.round(total12), 'data-fmt="loc"')}</b><span>last 12 months</span></div></div>
     <div class="metric" style="margin-top:18px"><div class="mhead"><em>Left after subscriptions</em><span>/MONTH</span></div>
       <div class="mval"><small>€</small>${cnt('inc-net', Math.round(cur - subTotal()), 'data-fmt="loc"')}<span class="mgoal">${eur(subTotal())} subscriptions</span></div></div>
-    ${S.income.sources.length ? incomeChart(vals.map(v => v - subTotal()), 0, '#f5d76e', 'ng') : ''}
+    ${S.income.sources.length ? incomeChart(vals.map(v => v - subTotal()), 0, '#d6d6db', 'ng') : ''}
     <div class="axis">${months.map((m, i) => i % 2 ? '' : `<span>${m.toLocaleDateString('en-GB', { month: 'short' })}</span>`).join('')}</div>
     <h2>Sources</h2>
     ${S.income.sources.length ? S.income.sources.map(sr => `<div class="card flat row" data-act="editsrc" data-id="${sr.id}"><div class="grow"><div class="name">${esc(sr.name)}</div><div class="meta">${sr.recurring ? 'Monthly, recurring' : 'One month only'}</div></div><b class="amt">${eur(srcValue(sr, mk))}</b></div>`).join('') : ''}
@@ -784,13 +790,13 @@ function viewStats(v) {
   for (let d = start; d <= addDays(weekStart(t), 6); d = addDays(d, 1)) {
     if (d > t) { heat += '<i style="opacity:.25"></i>'; continue; }
     const s = dayStats(d);
-    const bg = !s.due ? '' : s.complete && s.done ? 'background:var(--ok)' : s.ratio > 0 ? `background:rgba(245,215,110,${(.2 + s.ratio * .8).toFixed(2)})` : s.complete ? 'background:var(--rest)' : '';
+    const bg = !s.due ? '' : s.complete && s.done ? 'background:var(--ok)' : s.ratio > 0 ? `background:rgba(214,214,219,${(.2 + s.ratio * .8).toFixed(2)})` : s.complete ? 'background:var(--rest)' : '';
     heat += `<i style="${bg}" title="${d}"></i>`;
   }
   let cons = '';
   for (let i = 29; i >= 0; i--) {
     const d = addDays(t, -i), s2 = dayStats(d);
-    const bg = !s2.due ? '' : s2.complete && s2.done ? 'background:var(--ok)' : s2.ratio > 0 ? `background:rgba(245,215,110,${(.2 + s2.ratio * .8).toFixed(2)})` : s2.complete ? 'background:var(--rest)' : '';
+    const bg = !s2.due ? '' : s2.complete && s2.done ? 'background:var(--ok)' : s2.ratio > 0 ? `background:rgba(214,214,219,${(.2 + s2.ratio * .8).toFixed(2)})` : s2.complete ? 'background:var(--rest)' : '';
     cons += `<i style="${bg}"></i>`;
   }
   const bars = (arr, cls = '') => `<div class="glass"><div class="bars ${cls}">${arr.map(x => `<div><i style="height:${Math.max(3, x.h)}%"></i></div>`).join('')}</div>
@@ -839,37 +845,48 @@ function viewGrowth(v) {
   v.innerHTML = head('PROGRESS', 'Growth') + seg('growth', [['wheel', 'Wheel'], ['goals', 'Goals'], ['income', 'Income'], ['stats', 'Stats']]) + body;
 }
 
+const setRow = (ic, title, sub, right) => `<div class="srow"><span class="sic">${IC[ic]}</span><div class="grow"><div class="name">${title}</div>${sub ? `<div class="meta">${sub}</div>` : ''}</div>${right || ''}</div>`;
+const numField = (id, val, unit) => `<label class="nf"><input id="${id}" type="number" inputmode="numeric" value="${val}"><span>${unit}</span></label>`;
 function viewMore(v) {
   const archived = S.habits.filter(h => h.archived);
   const lastExp = S.settings.lastExport ? parse(S.settings.lastExport).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'never';
-  v.innerHTML = `${head('SETTINGS', 'Me')}
-    <h2>Sick mode</h2>
-    ${sickCard()}
-    <p class="hint">While it is on, habit streaks, the day streak and your 30-day rates are frozen: sick days do not count and do not break anything. Turn it off when you are better.</p>
-    <h2>Hydration</h2>
-    <div class="glass card"><label style="margin-top:0">Daily goal (ml)</label><input id="wgoal" type="number" inputmode="numeric" value="${S.water.goal}">
-      <label>Quick-add amounts (ml, comma separated)</label><input id="wquick" value="${S.water.quick.join(', ')}">
-      <div class="actions"><button class="btn primary" data-act="savewater">Save</button></div></div>
-    <h2>Your day</h2>
-    <div class="glass card"><label style="margin-top:0">A new day starts at</label>${optSeg('dayStart', [[0, 'Midnight'], [2, '2 am'], [4, '4 am'], [6, '6 am']])}
-      <p class="hint" style="margin:10px 0 0">Useful if you log after midnight. Until then, entries still count for the day before.</p></div>
-    <h2>Feel</h2>
-    <div class="glass card"><label style="margin-top:0">Sounds</label>${optSeg('sound', [[true, 'On'], [false, 'Off']])}
-      <label>Haptics</label>${optSeg('haptics', [[true, 'On'], [false, 'Off']])}
-      <p class="hint" style="margin:10px 0 0">iPhone web apps do not allow vibration, so haptics may do nothing.</p></div>
-    <h2>Security</h2>
-    <div class="glass card"><div class="row"><div class="grow"><div class="name">App lock</div><div class="meta">${S.settings.pin ? '4-digit code is on' : 'Off'}</div></div>
-      <button class="btn small" data-act="setpin">${S.settings.pin ? 'Change' : 'Set code'}</button>${S.settings.pin ? '<button class="btn small danger" data-act="rmpin">Remove</button>' : ''}</div>
-      ${S.settings.pin ? `<label>Lock again after leaving the app for</label>${optSeg('lockAfter', [[0, 'Right away'], [30, '30 sec'], [300, '5 min']])}` : ''}</div>
-    ${archived.length ? `<h2>Archived habits</h2>${archived.map(h => `<div class="card flat row"><div class="grow"><div class="name">${esc(h.name)}</div><div class="meta">${h.cat}</div></div><button class="btn small" data-act="unarchive" data-id="${h.id}">Restore</button></div>`).join('')}` : ''}
-    <h2>Backup</h2>
-    <div class="glass card"><div class="meta" style="margin-bottom:12px">Your data lives only on this phone. If you delete the app or clear Safari data, it is gone. Last backup: <b>${lastExp}</b>.</div>
-      <div class="actions"><button class="btn primary" data-act="export">Export file</button><button class="btn" data-act="import">Import</button></div>
-      <div class="actions"><button class="btn" data-act="copybackup">Copy as text</button><button class="btn" data-act="pastebackup">Paste text</button></div>
-      <input id="importfile" type="file" accept="application/json,.json" style="display:none"></div>
-    <h2>About</h2><div class="glass card"><div class="meta">SI app, version 4.0 (new design)</div></div>
-    <h2>Danger zone</h2>
-    <div class="glass card"><button class="btn danger" data-act="wipe">Delete all data</button></div>`;
+  const on = sickNow(), g = S.nutrition.goal;
+  v.innerHTML = `<div class="phead"><div class="titlerow"><button class="gearbtn" data-tab="today" aria-label="Back">${IC.back}</button><div><div class="mono">PREFERENCES</div><h1>Settings</h1></div></div></div>
+    <div class="sect"><span class="mono">HEALTH</span></div>
+    <div class="glass card sgroup ${on ? 'sickon' : ''}">
+      ${setRow('moon', on ? 'Sick mode is on' : 'Sick mode', on ? 'Streaks are frozen. Get well soon.' : 'Freeze all streaks while you are ill', `<button class="tog ${on ? 'on' : ''}" data-act="sick" aria-label="Sick mode"></button>`)}
+    </div>
+    <p class="hint">While it is on, habit streaks, the day streak and your 30-day rates are frozen. Sick days do not count and do not break anything.</p>
+    <div class="sect"><span class="mono">GOALS</span></div>
+    <div class="glass card sgroup">
+      ${setRow('drop', 'Daily water goal', '', numField('wgoal', S.water.goal, 'ml'))}
+      ${setRow('glass', 'Glass size', 'Glass button adds', numField('wglass', S.water.glass || 250, 'ml'))}
+      ${setRow('flask', 'Flask size', 'Flask button adds', numField('wflask', S.water.flask || 1000, 'ml'))}
+      ${setRow('nutrition', 'Calories', 'Daily target', numField('ngk', g.kcal, 'kcal'))}
+      ${setRow('body', 'Protein', 'Daily target', numField('ngp', g.protein, 'g'))}
+      <button class="btn primary wide" data-act="savewater">Save goals</button>
+    </div>
+    <div class="sect"><span class="mono">YOUR DAY</span></div>
+    <div class="glass card sgroup">
+      <div class="srow col">${setRow('sun', 'A new day starts at', 'Useful if you log after midnight')}${optSeg('dayStart', [[0, 'Midnight'], [2, '2 am'], [4, '4 am'], [6, '6 am']])}</div>
+      ${setRow('sound', 'Sounds', '', `<button class="tog ${S.settings.sound ? 'on' : ''}" data-act="setopt" data-k="sound" data-v="${!S.settings.sound}" aria-label="Sounds"></button>`)}
+      ${setRow('vibe', 'Haptics', 'May be ignored on iPhone', `<button class="tog ${S.settings.haptics ? 'on' : ''}" data-act="setopt" data-k="haptics" data-v="${!S.settings.haptics}" aria-label="Haptics"></button>`)}
+    </div>
+    <div class="sect"><span class="mono">SECURITY</span></div>
+    <div class="glass card sgroup">
+      ${setRow('lock', 'App lock', S.settings.pin ? '4-digit code is on' : 'Off', `<button class="btn small" data-act="setpin">${S.settings.pin ? 'Change' : 'Set code'}</button>${S.settings.pin ? '<button class="btn small danger" data-act="rmpin">Remove</button>' : ''}`)}
+      ${S.settings.pin ? `<div class="srow col"><div class="meta">Lock again after leaving the app for</div>${optSeg('lockAfter', [[0, 'Right away'], [30, '30 sec'], [300, '5 min']])}</div>` : ''}
+    </div>
+    ${archived.length ? `<div class="sect"><span class="mono">ARCHIVED HABITS</span></div><div class="glass card sgroup">${archived.map(h => setRow('habits', esc(h.name), h.cat, `<button class="btn small" data-act="unarchive" data-id="${h.id}">Restore</button>`)).join('')}</div>` : ''}
+    <div class="sect"><span class="mono">DATA BACKUP</span><span class="mono dimm">LAST: ${lastExp.toUpperCase()}</span></div>
+    <div class="glass card sgroup">
+      <div class="meta" style="padding:0 2px 4px">Your data lives only on this phone. If you delete the app or clear Safari data, it is gone.</div>
+      <div class="bgrid"><button class="bbtn" data-act="export">${IC.save}<span>Export file</span></button><button class="bbtn" data-act="import"><svg viewBox="0 0 24 24" class="o"><path d="M12 15V4M7 8l5-5 5 5M5 20h14"/></svg><span>Import</span></button>
+      <button class="bbtn" data-act="copybackup"><svg viewBox="0 0 24 24" class="o"><rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span>Copy text</span></button><button class="bbtn" data-act="pastebackup"><svg viewBox="0 0 24 24" class="o"><rect x="5" y="5" width="14" height="16" rx="3"/><path d="M9 5a3 3 0 0 1 6 0M9 12h6M9 16h4"/></svg><span>Paste text</span></button></div>
+      <input id="importfile" type="file" accept="application/json,.json" style="display:none">
+    </div>
+    <div class="sect"><span class="mono">ABOUT</span></div>
+    <div class="glass card sgroup">${setRow('growth', 'SI app', 'Version 4.1')}<button class="btn danger wide" data-act="wipe">Delete all data</button></div>`;
 }
 
 /* ---------- plans and routines (built in the app, no pictures) ---------- */
@@ -982,7 +999,7 @@ function liftsHtml() {
     cards.push(`<div class="glass card"><div class="row"><div class="grow"><div class="name">${esc(n)}</div><div class="meta">${esc(d.name)} · Best ${best} kg · ${pts.length} ${pts.length === 1 ? 'entry' : 'entries'}</div></div>
       <div style="text-align:right"><b style="font-size:22px">${last} kg</b><div class="meta" style="color:${diff > 0 ? 'var(--ok)' : 'var(--dim)'}">${pts.length > 1 ? (diff > 0 ? '+' : '') + diff + ' kg' : 'first entry'}</div></div></div>${liftChart(pts)}</div>`);
   }));
-  return cards.length ? cards.join('') : '<div class="glass empty">No weights yet. Open the Plans section here, then the 3-day training plan, and type your kg next to an exercise.</div>';
+  return cards.length ? cards.join('') : `<div class="glass card emptyviz"><span class="eic">${IC.body}</span><div class="cititle">No lifts yet</div><div class="meta">Open a training plan and type your kg next to an exercise. Your progress shows up here as a graph.</div><button class="btn primary" data-act="sub" data-t="body" data-v="plans">Open plans</button></div>`;
 }
 function planBody(p) {
   if (p.id === 'plan') return p.days.map((d, i) => `<details class="fold daycard" ${i === 0 ? 'open' : ''}><summary>${esc(d.name)} · ${esc(d.focus)}</summary>
@@ -1020,16 +1037,28 @@ function viewNutrition(v) {
 // category filter that folds away, so the categories are not always on screen
 const foldCats = (label, html) => `<details class="fold"><summary>${label}</summary><div class="cats" style="margin:10px 0 0">${html}</div></details>`;
 
-function hydrationHtml(d) {
-  const w = S.water.log[d] || 0, wp = w / S.water.goal;
-  return `
-    <h2>Hydration</h2>
-    <div class="glass card"><div class="row">${waterFill(wp, 'water' + d)}
-      <div class="grow"><div class="name" style="font-size:24px">${cnt('wml' + d, w)} / ${S.water.goal} ml</div>
-      <div class="meta">${wp >= 1 ? 'Goal reached 💧' : Math.max(0, S.water.goal - w) + ' ml to go'}</div></div></div>
-      <div class="seg" style="margin-top:14px">${S.water.quick.map(q => `<button data-act="water" data-ml="${q}">+${q} ml</button>`).join('')}<button data-act="watercustom">Custom</button><button data-act="water" data-ml="-1">Undo</button></div></div>
-`;
+function waterCard(d, compact) {
+  const w = S.water.log[d] || 0, goal = S.water.goal, wp = w / goal, pct = Math.min(100, Math.round(wp * 100));
+  const gl = S.water.glass || 250, fl = S.water.flask || 1000;
+  const fl1 = fl % 1000 === 0 ? fl / 1000 + ' L' : fl + ' ml';
+  const marks = Math.max(1, Math.min(12, Math.round(goal / gl)));
+  const filled = Math.min(marks, Math.floor(w / gl));
+  return `<div class="glass card wcardw ${wp >= 1 ? 'wfull' : ''}">
+    <div class="clabel"><span class="mono">WATER</span><span class="mono dimm">${wp >= 1 ? 'GOAL REACHED' : Math.max(0, goal - w) + ' ML TO GO'}</span></div>
+    <div class="wrow">
+      <div class="wglass"><div class="wlvl" data-key="wg${d}" data-prop="height" data-to="${pct}" style="height:${pct}%"><i class="wv1"></i><i class="wv2"></i></div><i class="wshine"></i><i class="wbub b1"></i><i class="wbub b2"></i><i class="wbub b3"></i><span class="wpc">${cnt('wgp' + d, pct)}<small>%</small></span>${lastDrop ? '<i class="wdrop"></i>' : ''}</div>
+      <div class="wside">
+        <div class="bigno">${cnt('wml' + d, w)}<small> / ${goal} ml</small></div>
+        <div class="drops">${Array.from({ length: marks }, (_, k) => `<i class="${k < filled ? 'on' : ''}"></i>`).join('')}</div>
+        <div class="wbtns">
+          <button class="wbtn" data-act="water" data-ml="${gl}" aria-label="Add a glass">${IC.glass}<b>+${gl}</b><small>glass</small></button>
+          <button class="wbtn" data-act="water" data-ml="${fl}" aria-label="Add a flask">${IC.flask}<b>+${fl1}</b><small>flask</small></button>
+        </div>
+        <div class="wmini"><button data-act="watercustom">Custom amount</button><button data-act="water" data-ml="-1" aria-label="Undo last">${IC.undo} Undo</button></div>
+      </div>
+    </div></div>`;
 }
+function hydrationHtml(d) { return waterCard(d); }
 
 function viewHabits(v) {
   const d = selDay, due = S.habits.filter(h => habitDue(h, d));
@@ -1214,7 +1243,7 @@ function celebrate(msg) {
   const c = $('#fx'), ctx = c.getContext('2d');
   c.width = innerWidth * devicePixelRatio; c.height = innerHeight * devicePixelRatio;
   ctx.scale(devicePixelRatio, devicePixelRatio);
-  const cols = ['#f5d76e', '#4ade80', '#ffeaa0', '#ffffff'];
+  const cols = ['#d6d6db', '#4ade80', '#ffffff', '#ffffff'];
   const ps = Array.from({ length: 90 }, () => ({
     x: innerWidth / 2, y: innerHeight * .55, vx: (Math.random() - .5) * 9, vy: -Math.random() * 11 - 3,
     s: Math.random() * 4 + 2, c: cols[(Math.random() * cols.length) | 0], life: 1,
@@ -1387,9 +1416,10 @@ document.addEventListener('click', e => {
       setTimeout(() => { const i = $('#wcustom'); i && i.focus(); }, 350); break;
     case 'savewcustom': { const ml = parseInt($('#wcustom').value); closeSheet(); if (ml > 0) addWater(selDay, ml); break; }
     case 'savewater': {
-      const goal = parseInt($('#wgoal').value) || 2500;
-      const quick = $('#wquick').value.split(',').map(x => parseInt(x)).filter(x => x > 0);
-      S.water.goal = goal; S.water.quick = quick.length ? quick : [250]; save(); toast('Saved'); render(); break;
+      const num = (id, d) => parseInt($(id).value) > 0 ? parseInt($(id).value) : d;
+      S.water.goal = num('#wgoal', 2500); S.water.glass = num('#wglass', 250); S.water.flask = num('#wflask', 1000);
+      S.nutrition.goal.kcal = num('#ngk', 3250); S.nutrition.goal.protein = num('#ngp', 145);
+      save(); toast('Saved'); render(); break;
     }
     case 'newgoal': goalSheet(); break;
     case 'editgoal': goalSheet(g); break;
