@@ -238,8 +238,11 @@ const ALIAS = { habits: ['plan', 'habits'], calendar: ['plan', 'cal'], nutrition
 const sub = { plan: 'cal', body: 'gym', growth: 'wheel' };
 let gymDay = 0, wbDay = null;
 function renderTabs() {
-  $('#tabs').innerHTML = TABS.map(([id, label]) =>
-    `<button data-tab="${id}" aria-label="${label}" class="${tab === id ? 'on' : ''}">${IC[id]}</button>`).join('');
+  const el = $('#tabs');
+  if (el.children.length !== TABS.length) el.innerHTML = TABS.map(([id, label]) => `<button data-tab="${id}" aria-label="${label}">${IC[id]}</button>`).join('');
+  const idx = TABS.findIndex(t => t[0] === tab);
+  el.style.setProperty('--i', Math.max(0, idx)); el.classList.toggle('none', idx < 0);
+  [...el.children].forEach((b, k) => b.classList.toggle('on', k === idx));
 }
 let lastTab = null, lastPop = null;
 const prevAnim = {};
@@ -256,7 +259,7 @@ function runCounts(enter) {
     const from = enter || prev === undefined ? 0 : prev;
     const show = v => { el.textContent = el.dataset.fmt === 'loc' ? Math.round(v).toLocaleString('en-GB') : String(Math.round(v)); };
     if (from === to || reduceMotion()) { show(to); return; }
-    const t0 = performance.now(), dur = enter ? 1100 : 800;
+    const t0 = performance.now(), dur = enter ? 650 : 450;
     show(from);
     (function tick(now) {
       const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
@@ -275,7 +278,19 @@ function runAnims(enter) {
     if (reduceMotion() || !el.animate) return;
     const prop = p === 'offset' ? 'strokeDashoffset' : p, unit = p === 'offset' ? '' : '%';
     // the inline style already holds the final value; the animation just plays from the old one
-    el.animate([{ [prop]: from + unit }, { [prop]: to + unit }], { duration: p === 'height' ? 1500 : 900, easing: 'cubic-bezier(.22,.9,.3,1)' });
+    el.animate([{ [prop]: from + unit }, { [prop]: to + unit }], { duration: p === 'height' ? 900 : 600, easing: 'cubic-bezier(.32,.72,0,1)' });
+  });
+}
+const pillPos = {};
+// the highlight of a segmented control glides from the old option to the new one
+function slidePills() {
+  document.querySelectorAll('.subseg[data-k]').forEach(sg => {
+    const on = sg.querySelector('button.on'); if (!on) return;
+    const k = sg.dataset.k, pill = document.createElement('i'); pill.className = 'spill';
+    const to = { left: on.offsetLeft, width: on.offsetWidth }, from = pillPos[k];
+    pill.style.left = to.left + 'px'; pill.style.width = to.width + 'px'; sg.prepend(pill);
+    if (from && !reduceMotion() && (from.left !== to.left) && pill.animate) pill.animate([{ left: from.left + 'px', width: from.width + 'px' }, { left: to.left + 'px', width: to.width + 'px' }], { duration: 420, easing: 'cubic-bezier(.32,.72,0,1)' });
+    pillPos[k] = to;
   });
 }
 function render() {
@@ -293,6 +308,7 @@ function render() {
     v.querySelectorAll('.tile,.goalcard,.card.flat').forEach((c, i) => c.style.setProperty('--j', Math.min(i, 8)));
   }
   const hs = $('.heatscroll'); if (hs) hs.scrollLeft = hs.scrollWidth;
+  slidePills();
   runAnims(enter); runCounts(enter);
   lastPop = null; lastDrop = false;
 }
@@ -302,7 +318,7 @@ document.addEventListener('toggle', e => {
   if (!(d instanceof HTMLDetailsElement) || !d.open || reduceMotion()) return;
   [...d.children].forEach((c, i) => c.animate && c.animate(
     [{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none' }],
-    { duration: 380, delay: i * 35, easing: 'cubic-bezier(.22,.9,.3,1)', fill: 'backwards' }));
+    { duration: 280, delay: i * 22, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'backwards' }));
 }, true);
 // fold cards close with a smooth collapse instead of snapping shut
 document.addEventListener('click', e => {
@@ -314,7 +330,7 @@ document.addEventListener('click', e => {
   d.dataset.closing = '1';
   const from = d.getBoundingClientRect().height, to = s.getBoundingClientRect().height;
   d.style.overflow = 'hidden';
-  d.animate([{ height: from + 'px' }, { height: to + 'px' }], { duration: 300, easing: 'cubic-bezier(.22,.9,.3,1)' }).onfinish = () => {
+  d.animate([{ height: from + 'px' }, { height: to + 'px' }], { duration: 260, easing: 'cubic-bezier(.32,.72,0,1)' }).onfinish = () => {
     d.open = false; d.style.overflow = ''; delete d.dataset.closing;
   };
 });
@@ -416,7 +432,7 @@ function sickCard() {
     <button class="btn small ${on ? 'primary' : ''}" data-act="sick">${on ? 'Turn off' : 'Turn on'}</button></div>`;
 }
 /* ---------- shell helpers ---------- */
-const seg = (t, opts) => `<div class="seg subseg">${opts.map(([val, label]) => `<button type="button" class="${sub[t] === val ? 'on' : ''}" data-act="sub" data-t="${t}" data-v="${val}">${label}</button>`).join('')}</div>`;
+const seg = (t, opts) => `<div class="seg subseg" data-k="${t}">${opts.map(([val, label]) => `<button type="button" class="${sub[t] === val ? 'on' : ''}" data-act="sub" data-t="${t}" data-v="${val}">${label}</button>`).join('')}</div>`;
 function embed(fn) {
   const d = document.createElement('div'); fn(d);
   d.querySelectorAll(':scope > h1, :scope > p.sub, .plansfold, .hbtn').forEach(e => e.remove());
@@ -1220,13 +1236,47 @@ function ask(title, text, yes, fn) {
   openSheet(`<h3>${title}</h3><div class="desc">${text}</div><div class="actions"><button class="btn" data-act="closesheet">Cancel</button><button class="btn danger" data-act="askyes">${yes}</button></div>`);
 }
 function openSheet(html) {
-  $('#modal-root').innerHTML = `<div class="scrim" data-act="closesheet"><div class="glass sheet"><div class="grab"></div>${html}</div></div>`;
+  const root = $('#modal-root'), ex = root.querySelector('.sheet');
+  if (ex && !root.querySelector('.scrim.out')) {   // already open: swap the content, no slide again
+    ex.innerHTML = `<div class="grab"></div>${html}`; ex.style.transform = '';
+    ex.classList.remove('swap'); void ex.offsetWidth; ex.classList.add('swap'); return;
+  }
+  root.innerHTML = `<div class="scrim" data-act="closesheet"><div class="glass sheet"><div class="grab"></div>${html}</div></div>`;
 }
-function closeSheet() { $('#modal-root').innerHTML = ''; }
+function closeSheet() {
+  const root = $('#modal-root'), sc = root.querySelector('.scrim');
+  if (!sc || sc.classList.contains('out')) return;
+  if (reduceMotion()) { root.innerHTML = ''; return; }
+  sc.classList.add('out');
+  setTimeout(() => { if (sc.isConnected && sc.classList.contains('out')) root.innerHTML = ''; }, 230);
+}
+// drag the sheet down to close it, like iOS
+(() => {
+  let y0 = null, dy = 0, sh = null, t0 = 0;
+  document.addEventListener('touchstart', e => {
+    sh = e.target.closest && e.target.closest('.sheet');
+    if (!sh || sh.scrollTop > 0 || e.target.closest('input,textarea,select')) { sh = null; return; }
+    y0 = e.touches[0].clientY; dy = 0; t0 = Date.now(); sh.style.transition = 'none';
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!sh || y0 === null) return;
+    dy = Math.max(0, e.touches[0].clientY - y0);
+    sh.style.transform = `translateY(${dy * .9}px)`;
+    const sc = sh.parentElement; if (sc) sc.style.background = `rgba(0,0,0,${Math.max(.1, .5 - dy / 700)})`;
+  }, { passive: true });
+  document.addEventListener('touchend', () => {
+    if (!sh || y0 === null) return;
+    const fast = dy / Math.max(1, Date.now() - t0) > .6, sc = sh.parentElement;
+    sh.style.transition = 'transform .38s cubic-bezier(.32,.72,0,1)';
+    if (dy > 120 || (fast && dy > 40)) { sh.style.transform = 'translateY(105%)'; sc && (sc.style.background = 'rgba(0,0,0,0)'); setTimeout(() => { $('#modal-root').innerHTML = ''; }, 300); }
+    else { sh.style.transform = ''; sc && (sc.style.background = ''); }
+    y0 = null; sh = null;
+  });
+})();
 function toast(msg) {
   const el = document.createElement('div');
   el.className = 'toast glass'; el.textContent = msg;
-  document.body.appendChild(el); setTimeout(() => el.remove(), 2800);
+  document.body.appendChild(el); setTimeout(() => el.remove(), 2300);
 }
 const segHtml = (name, opts, sel, multi) => `<div class="seg" data-seg="${name}" ${multi ? 'data-multi="1"' : ''}>${opts.map(([v, l]) => `<button type="button" data-v="${v}" class="${(multi ? sel.includes(v) : sel === v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 document.addEventListener('click', e => {
@@ -1427,7 +1477,7 @@ document.addEventListener('click', e => {
       $('.heatinfo').textContent = heatInfo; break;
     }
     case 'more': go('more'); break;
-    case 'sub': sub[el.dataset.t] = el.dataset.v; render(); break;
+    case 'sub': sub[el.dataset.t] = el.dataset.v; lastTab = null; render(); break;
     case 'wpip': setWheel(el.dataset.g, +el.dataset.v); break;
     case 'newsub': subSheet(); break;
     case 'editsub': subSheet(S.subs.find(x => x.id === id)); break;
