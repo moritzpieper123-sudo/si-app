@@ -1044,7 +1044,7 @@ function viewMore(v) {
 const PHOTOS = [
   { id: 'plan', title: '3-day training plan', note: 'Chest and triceps, back and biceps, shoulders and torso.', cat: 'Physique',
     days: [
-      { name: 'Day 1', focus: 'Chest, triceps, abs', ex: [['Chest press (machine)', '3 × 8–12'], ['Incline chest press', '3 × 8–12'], ['Butterfly (machine)', '3 × 12–15'], ['Dip machine', '3 × 10–12'], ['Abdominal press (machine)', '3 × 12–15']] },
+      { name: 'Day 1', focus: 'Chest, triceps', ex: [['Chest press (machine)', '3 × 8–12'], ['Incline chest press', '3 × 8–12'], ['Butterfly (machine)', '3 × 12–15'], ['Dip machine', '3 × 10–12']] },
       { name: 'Day 2', focus: 'Back, biceps', ex: [['Lat pull (machine)', '3 × 8–12'], ['Seated row (machine)', '3 × 8–12'], ['Lat pulldown', '3 × 10–12'], ['Biceps curl (machine)', '3 × 10–15']] },
       { name: 'Day 3', focus: 'Shoulders, rotators, torso, abs', ex: [['Shoulder press (machine)', '3 × 8–12'], ['Lateral raise (machine)', '3 × 12–15'], ['Reverse butterfly', '3 × 12–15'], ['Torso rotation', '3 × 12 per side'], ['Abdominal press (machine)', '3 × 12–15']] },
     ],
@@ -1319,7 +1319,7 @@ const HABIT_TEMPLATES = [
   { name: 'Call a friend', cat: 'Social', type: 'bool' },
   { name: 'Skincare', cat: 'Looks', type: 'bool' },
   { name: 'Evening routine', cat: 'Routines', type: 'bool', desc: '1. Wash hands\n2. Wash face with clean hands\n3. Apply cleanser\n4. Brush teeth\n5. Apply moisturizer\n6. Castor oil on eyebrows and lashes\n7. Jaw exercise\n8. Eye exercise\n9. Whitening strip\nWhen needed: dye eyebrows' },
-  { name: 'Training plan', cat: 'Routines', type: 'bool', desc: 'Day 1: chest, triceps, abs\nChest press, incline press, butterfly, dips machine, ab crunch (3 sets each)\nDay 2: back, biceps\nLat pulldown, seated row, lat pulldown, biceps curls (3 sets each)\nDay 3: shoulders, rotators, torso, abs\nShoulder press, lateral raise, reverse butterfly, torso rotation, ab crunch (3 sets each)\nExtras: calf raises, back extensions' },
+  { name: 'Training plan', cat: 'Routines', type: 'bool', desc: 'Day 1: chest, triceps\nChest press, incline press, butterfly, dips machine (3 sets each)\nDay 2: back, biceps\nLat pulldown, seated row, lat pulldown, biceps curls (3 sets each)\nDay 3: shoulders, rotators, torso, abs\nShoulder press, lateral raise, reverse butterfly, torso rotation, ab crunch (3 sets each)\nExtras: calf raises, back extensions' },
   { name: 'Calf raises and back extensions', cat: 'Physique', type: 'bool', desc: 'Calf raises: 3 x 15-20\nBack extensions: 3 x 12-15' },
   { name: 'Jaw and eye exercise', cat: 'Looks', type: 'bool' },
   { name: 'Whitening strip', cat: 'Looks', type: 'bool' },
